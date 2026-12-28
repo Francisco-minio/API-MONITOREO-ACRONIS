@@ -3333,6 +3333,11 @@
                 </div>
                 <span class="badge badge-${sc}">${vm.protection_status || 'unknown'}</span>
             </div>
+            ${vm.running_task ? `
+            <div style="margin:6px 0 2px;padding:5px 9px;border-radius:7px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#38bdf8;">
+                <span><i class="fas fa-sync fa-spin" style="margin-right:5px;"></i>Respaldando (${escapeHtml(vm.running_task.plan_name || 'Backup')})</span>
+                <strong>${vm.running_task.progress_percent ?? 0}%</strong>
+            </div>` : ''}
             <div class="card-metrics">
                 <div class="metric-block" onclick="event.stopPropagation(); openActivityDetailsModal('', '${vm.vm_id}');" style="cursor:pointer;" title="Click para ver Detalles de Actividad de Acronis">
                     <div class="metric-label" style="display:flex;justify-content:space-between;align-items:center;">
@@ -3963,9 +3968,13 @@
                                 </button>
                             ` : ''}
                             ${a.status !== 'resolved' ? `
-                                <button class="btn btn-ghost" onclick="resolveSecAlert('${escapeHtml(a.alert_id)}')" title="Resolver alerta" style="padding:4px 8px;font-size:11px;margin-right:4px;">
+                                <button class="btn btn-ghost" onclick="resolveSecAlert('${escapeHtml(a.alert_id)}', false)" title="Resolver solo en monitor local" style="padding:4px 8px;font-size:11px;margin-right:4px;">
                                     <i class="fas fa-shield-check" style="color:#10b981;"></i>
                                 </button>
+                                ${!String(a.alert_id).startsWith('CYBERFIT_') && !String(a.alert_id).startsWith('wh_') ? `
+                                <button class="btn btn-ghost" onclick="resolveSecAlert('${escapeHtml(a.alert_id)}', true)" title="Resolver y cerrar también en Acronis" style="padding:4px 8px;font-size:11px;margin-right:4px;">
+                                    <i class="fas fa-cloud-arrow-up" style="color:#38bdf8;"></i>
+                                </button>` : ''}
                             ` : ''}
                             <button class="btn btn-ghost" onclick="openSecModal('${escapeHtml(a.alert_id)}')" title="Ver detalles y atributos" style="padding:4px 8px;font-size:11px;">
                                 <i class="fas fa-eye" style="color:#38bdf8;"></i>
@@ -4077,12 +4086,19 @@
             }
         }
 
-        async function resolveSecAlert(alertId) {
+        async function resolveSecAlert(alertId, syncAcronis = false) {
             try {
-                const r = await fetch(`/api/security/alerts/${encodeURIComponent(alertId)}/resolve`, { method: 'POST' });
+                const r = await fetch(`/api/security/alerts/${encodeURIComponent(alertId)}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sync_acronis: syncAcronis })
+                });
                 const j = await r.json();
                 if (j.ok) {
-                    toast('Incidente marcado como resuelto', 'fa-shield-check', '#10b981');
+                    const msg = syncAcronis
+                        ? (j.data && j.data.acronis_synced ? 'Resuelto aquí y cerrado en Acronis ✅' : `Resuelto localmente (Acronis: ${j.data?.acronis_detail || 'no sincronizado'})`)
+                        : 'Incidente marcado como resuelto';
+                    toast(msg, 'fa-shield-check', '#10b981');
                     await loadSecurityView();
                 } else {
                     toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');

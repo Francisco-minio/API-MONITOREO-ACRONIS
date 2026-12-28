@@ -127,6 +127,30 @@ def health():
 
 # ────────────────────────── API: Estado actual ─────────────────────────────
 
+def _attach_running_tasks(machines: list) -> list:
+    """Adjunta 'running_task' a cada máquina si tiene un respaldo activo en Task Manager."""
+    tasks = db.get_config('running_tasks', []) or []
+    if not tasks:
+        return machines
+    by_id = {str(t.get('vm_id') or '').lower(): t for t in tasks if t.get('vm_id')}
+    by_name = {str(t.get('vm_name') or '').lower(): t for t in tasks if t.get('vm_name')}
+    for m in machines:
+        vid = str(m.get('vm_id') or '').lower()
+        vname = str(m.get('name') or '').lower()
+        rt = by_id.get(vid) or by_name.get(vname)
+        if rt:
+            m['running_task'] = rt
+    return machines
+
+
+@app.route('/api/tasks/running', methods=['GET'])
+def api_running_tasks():
+    """Devuelve las tareas de respaldo actualmente en ejecución."""
+    tasks = db.get_config('running_tasks', []) or []
+    updated_at = db.get_config('running_tasks_updated_at')
+    return success({'tasks': tasks, 'count': len(tasks), 'updated_at': updated_at})
+
+
 @app.route('/api/status')
 def api_status():
     """
@@ -146,6 +170,8 @@ def api_status():
     if tenant_id:
         machines = [m for m in machines if m.get('tenant_id') == tenant_id]
 
+    machines = _attach_running_tasks(machines)
+
     # Stats rápidas
     total = len(machines)
     ok_count = sum(1 for m in machines if m.get('protection_status') == 'ok')
@@ -163,7 +189,7 @@ def api_status():
 @app.route('/api/machines')
 def api_machines():
     """Lista completa de máquinas (con y sin visibilidad) para panel de configuración."""
-    machines = db.get_all_machines()
+    machines = _attach_running_tasks(db.get_all_machines())
     tenants = {}
     for m in machines:
         tid = m.get('tenant_id')
@@ -1078,11 +1104,44 @@ def api_security_acknowledge(alert_id):
 
 @app.route('/api/security/alerts/<path:alert_id>/resolve', methods=['POST'])
 def api_security_resolve(alert_id):
-    """Marca un incidente de seguridad como resuelto manualmente."""
+    """
+    Marca un incidente de seguridad como resuelto manualmente.
+    Si body.sync_acronis=true, intenta también cerrar la alerta en Acronis Alert Manager.
+    """
+    body = request.get_json(silent=True) or {}
+    sync_acronis = bool(body.get('sync_acronis') or request.args.get('sync_acronis', '').lower() in ('true', '1'))
+
     ok = db.resolve_security_alert(alert_id)
     if not ok:
         return error(f"Alerta {alert_id} no encontrada", 404)
-    return success({'resolved': True, 'alert_id': alert_id})
+
+    acronis_synced = False
+    acronis_detail = None
+    if sync_acronis and not str(alert_id).startswith(('CYBERFIT_', 'wh_')):
+        try:
+            import acronis_monitor
+            if acronis_monitor.CLIENT_ID and acronis_monitor.CLIENT_SECRET:
+                poller = acronis_monitor.AcronisMonitor(
+                    acronis_monitor.CLIENT_ID,
+                    acronis_monitor.CLIENT_SECRET,
+                    acronis_monitor.DC_URL
+                )
+                r = poller._api_request('DELETE', f"/api/alert_manager/v1/alerts/{alert_id}", timeout=20)
+                if r.status_code in (200, 204, 404):
+                    acronis_synced = True
+                else:
+                    acronis_detail = f"Acronis respondió HTTP {r.status_code}"
+            else:
+                acronis_detail = "Credenciales Acronis no configuradas"
+        except Exception as e:
+            acronis_detail = str(e)
+
+    return success({
+        'resolved': True,
+        'alert_id': alert_id,
+        'acronis_synced': acronis_synced,
+        'acronis_detail': acronis_detail
+    })
 
 
 @app.route('/api/security/config', methods=['GET'])
@@ -1134,6 +1193,8 @@ def api_tv_data():
     filter_tv_selected = request.args.get('filter_tv_selected', 'true').lower() in ('true', '1')
     try:
         data = db.get_tv_data(tenant_id=tenant_id, only_incidents=only_incidents, filter_tv_selected=filter_tv_selected)
+        if isinstance(data, dict) and isinstance(data.get('machines'), list):
+            _attach_running_tasks(data['machines'])
         return success(data)
     except Exception as e:
         return error(f"Error al obtener datos para modo TV: {str(e)}", 500)

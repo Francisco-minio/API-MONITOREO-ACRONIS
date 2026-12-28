@@ -81,11 +81,54 @@ class AcronisMonitor:
         self.ensure_token()
         return {'Authorization': f'Bearer {self.token}'}
 
+    def _api_request(self, method: str, path: str, params: dict = None, timeout: int = 45, max_retries: int = 3) -> requests.Response:
+        """
+        Wrapper HTTP centralizado para la API de Acronis:
+          - Renueva token automáticamente ante 401.
+          - Respeta Retry-After ante 429 Too Many Requests.
+          - Reintenta con backoff exponencial ante errores 502/503/504 o fallos transitorios de red.
+        """
+        url = path if path.startswith('http') else f"{self.dc_url}{path}"
+        refreshed_401 = False
+
+        for attempt in range(max_retries + 1):
+            headers = self.get_headers()
+            try:
+                resp = requests.request(method, url, headers=headers, params=params, timeout=timeout)
+            except requests.exceptions.RequestException:
+                if attempt >= max_retries:
+                    raise
+                time.sleep(min(2 ** attempt, 15))
+                continue
+
+            if resp.status_code == 401 and not refreshed_401:
+                refreshed_401 = True
+                self.get_token()
+                continue
+
+            if resp.status_code == 429 and attempt < max_retries:
+                retry_after = resp.headers.get('Retry-After', '5')
+                try:
+                    wait_s = min(max(int(retry_after), 1), 30)
+                except ValueError:
+                    wait_s = 5
+                print(f"  [RATE LIMIT 429] Esperando {wait_s}s antes de reintentar {path}...")
+                time.sleep(wait_s)
+                continue
+
+            if resp.status_code in (502, 503, 504) and attempt < max_retries:
+                wait_s = min(2 ** (attempt + 1), 16)
+                print(f"  [API {resp.status_code}] Reintentando {path} en {wait_s}s...")
+                time.sleep(wait_s)
+                continue
+
+            return resp
+
+        return resp
+
     # ── Fetch API ──────────────────────────────────────────────────────────
 
     def fetch_resource_statuses(self) -> list:
-        self.ensure_token()
-        headers   = {'Authorization': f'Bearer {self.token}'}
         all_items = []
         cursor    = None
         page      = 0
@@ -98,23 +141,12 @@ class AcronisMonitor:
             if cursor:
                 params['after'] = cursor
 
-            response = requests.get(
-                f"{self.dc_url}/api/resource_management/v4/resource_statuses",
-                headers=headers,
+            response = self._api_request(
+                'GET',
+                '/api/resource_management/v4/resource_statuses',
                 params=params,
                 timeout=60
             )
-
-            if response.status_code == 401:
-                self.get_token()
-                headers  = {'Authorization': f'Bearer {self.token}'}
-                response = requests.get(
-                    f"{self.dc_url}/api/resource_management/v4/resource_statuses",
-                    headers=headers,
-                    params=params,
-                    timeout=60
-                )
-
             response.raise_for_status()
             data  = response.json()
             items = data.get('items', [])
@@ -134,8 +166,6 @@ class AcronisMonitor:
 
     def fetch_activities(self) -> int:
         """Consulta Task Manager API v2 para obtener actividades recientes de backup."""
-        self.ensure_token()
-        headers = {'Authorization': f'Bearer {self.token}'}
         inserted = 0
         try:
             items = []
@@ -158,21 +188,12 @@ class AcronisMonitor:
                 if cursor:
                     params['after'] = cursor
 
-                response = requests.get(
-                    f"{self.dc_url}/api/task_manager/v2/activities",
-                    headers=headers,
+                response = self._api_request(
+                    'GET',
+                    '/api/task_manager/v2/activities',
                     params=params,
                     timeout=45
                 )
-                if response.status_code == 401:
-                    self.get_token()
-                    headers = {'Authorization': f'Bearer {self.token}'}
-                    response = requests.get(
-                        f"{self.dc_url}/api/task_manager/v2/activities",
-                        headers=headers,
-                        params=params,
-                        timeout=45
-                    )
 
                 if response.status_code == 200:
                     data = response.json()
@@ -246,11 +267,7 @@ class AcronisMonitor:
                 if not plan_name:
                     plan_name = 'Copia de seguridad'
 
-                plan_lower = plan_name.lower()
-                if any(k in plan_lower for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local')):
-                    st_target = 'local_ntfs'
-                else:
-                    st_target = 'cloud_acronis'
+                st_target = self.resolve_storage_target(plan_name)
 
                 bytes_proc = prog.get('bytesProcessed') or runtime.get('bytesProcessed') or 0
                 bytes_saved = prog.get('bytesSaved') or runtime.get('bytesSaved') or 0
@@ -748,7 +765,7 @@ class AcronisMonitor:
                 vid = m.get('vm_id')
                 if cf is not None and isinstance(cf, (int, float)):
                     cf_id = f"CYBERFIT_{vid}"
-                    if cf < CYBERFIT_THRESHOLD:
+                    if cf > 0 and cf < CYBERFIT_THRESHOLD:
                         db.upsert_security_alert({
                             'alert_id': cf_id,
                             'type': 'cyberfit_low',
@@ -771,6 +788,107 @@ class AcronisMonitor:
             print(f"  [CYBERFIT ALERTS ERROR] {e}")
 
         return updated
+
+    def resolve_storage_target(self, plan_name: str) -> str:
+        """Resuelve si el plan apunta a almacenamiento local o cloud usando Policy Management v4 o heurística."""
+        targets = getattr(self, '_policy_targets', None)
+        if targets is None:
+            targets = db.get_config('policy_storage_targets', {}) or {}
+            self._policy_targets = targets
+
+        key = (plan_name or '').strip().lower()
+        if key in targets:
+            return targets[key]
+
+        if any(k in key for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local')):
+            return 'local_ntfs'
+        return 'cloud_acronis'
+
+    def fetch_running_tasks(self) -> list:
+        """Consulta Task Manager API v2 (/tasks?state=running) para respaldos activos en tiempo real."""
+        running_list = []
+        try:
+            resp = self._api_request(
+                'GET',
+                '/api/task_manager/v2/tasks',
+                params={'state': 'running', 'limit': 200},
+                timeout=30
+            )
+            if resp.status_code == 200:
+                items = resp.json().get('items', [])
+                for t in items:
+                    pol = t.get('policy') or {}
+                    ctx = t.get('context') or {}
+                    res = t.get('resource') or {}
+                    prog = t.get('progress') or {}
+                    is_backup = (
+                        pol.get('type') == 'backup'
+                        or 'BackupPlanName' in ctx
+                        or 'backup' in str(t.get('type', '')).lower()
+                        or 'backup' in str(ctx.get('title', '')).lower()
+                        or 'copia' in str(ctx.get('title', '')).lower()
+                    )
+                    if not is_backup:
+                        continue
+                    vm_id = res.get('id') or ctx.get('resource_id') or ctx.get('id')
+                    vm_name = res.get('name') or ctx.get('MachineName') or ctx.get('resource_name')
+                    total_p = prog.get('total') or 0
+                    cur_p = prog.get('current') or 0
+                    pct = prog.get('percentage')
+                    if pct is None and total_p > 0:
+                        pct = round((cur_p / total_p) * 100, 1)
+                    running_list.append({
+                        'task_id': str(t.get('id') or ''),
+                        'vm_id': str(vm_id).lower() if vm_id else None,
+                        'vm_name': vm_name,
+                        'plan_name': pol.get('name') or ctx.get('BackupPlanName') or 'Respaldo',
+                        'progress_percent': pct if pct is not None else 0,
+                        'started_at': t.get('startedAt') or t.get('createdAt'),
+                        'tenant_name': (t.get('tenant') or {}).get('name') or ctx.get('tenant_name'),
+                    })
+                db.set_config('running_tasks', running_list)
+                db.set_config('running_tasks_updated_at', datetime.now(timezone.utc).isoformat())
+        except Exception as e:
+            print(f"  [RUNNING TASKS ERROR] {e}")
+        return running_list
+
+    def fetch_policy_targets(self) -> int:
+        """Consulta Policy Management API v4 para mapear planes a destino local_ntfs vs cloud_acronis."""
+        targets_map = {}
+        cursor = None
+        try:
+            for _ in range(10):
+                params = {'limit': 100}
+                if cursor:
+                    params['after'] = cursor
+                resp = self._api_request('GET', '/api/policy_management/v4/policies', params=params, timeout=30)
+                if resp.status_code != 200:
+                    break
+                data = resp.json()
+                policies = data.get('items', [])
+                if not policies:
+                    break
+                for p in policies:
+                    ptype = str(p.get('type') or '').lower()
+                    if 'backup' not in ptype:
+                        continue
+                    pname = (p.get('name') or '').strip().lower()
+                    if not pname:
+                        continue
+                    raw_str = json.dumps(p.get('settings') or {}, ensure_ascii=False).lower()
+                    if any(k in raw_str for k in ('"local"', '"smb"', '"nfs"', '"ntfs"', '"network_folder"', '"local_folder"')):
+                        targets_map[pname] = 'local_ntfs'
+                    elif any(k in raw_str for k in ('"cloud"', '"acronis_cloud"', '"storage_node"')):
+                        targets_map[pname] = 'cloud_acronis'
+                cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                if not cursor:
+                    break
+            if targets_map:
+                self._policy_targets = targets_map
+                db.set_config('policy_storage_targets', targets_map)
+        except Exception as e:
+            print(f"  [POLICY TARGETS ERROR] {e}")
+        return len(targets_map)
 
     # ── Normalización ──────────────────────────────────────────────────────
 
@@ -826,16 +944,19 @@ class AcronisMonitor:
 
                 print(f"[DB] {len(items)} VMs procesadas | {total_changes} cambios registrados")
 
-                # 4. Obtener actividades de Task Manager (historial real de respaldos)
+                # 4. Obtener actividades de Task Manager y tareas activas en ejecución
                 new_activities = self.fetch_activities()
                 if new_activities:
                     print(f"[ACTIVITIES] {new_activities} nuevas ejecuciones de backup registradas")
 
+                running_tasks = self.fetch_running_tasks()
+                if running_tasks:
+                    print(f"[TASKS] {len(running_tasks)} respaldo(s) en ejecución en vivo")
+
                 # 4b. Asegurar registro base solo si no existe actividad real cercana en Task Manager
                 for vm in normalized_vms:
                     if vm.get('last_backup_success') and not db.has_recent_backup_execution(vm['vm_id'], vm['last_backup_success']):
-                        p_lower = (vm.get('protection_plan') or '').lower()
-                        st_target = 'local_ntfs' if any(k in p_lower for k in ('[local]', 'local', 'ntfs', 'smb')) else 'cloud_acronis'
+                        st_target = self.resolve_storage_target(vm.get('protection_plan') or '')
                         base_sz = int((vm.get('backup_size_gb') or 0) * (1024**3))
                         db.insert_backup_execution({
                             'activity_id': f"base_{vm['vm_id']}_{vm['last_backup_success']}",
@@ -868,6 +989,10 @@ class AcronisMonitor:
                     updated_tenants = self.fetch_tenant_storages_and_quotas()
                     if updated_tenants:
                         print(f"[TENANTS] {updated_tenants} clientes con almacenamiento y cuotas actualizados")
+
+                    updated_policies = self.fetch_policy_targets()
+                    if updated_policies:
+                        print(f"[POLICIES] {updated_policies} planes mapeados desde Policy Management v4")
                     last_heavy_sync = now_ts
 
                 # 8. Sincronizar alertas de seguridad y amenazas (Ransomware, Antimalware, CyberFit)
