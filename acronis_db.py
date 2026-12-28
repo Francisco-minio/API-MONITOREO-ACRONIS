@@ -7,7 +7,7 @@ import sqlite3
 import json
 import os
 from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 # DATA_DIR permite montar un volumen Docker: -e DATA_DIR=/app/data
 _DATA_DIR = os.getenv('DATA_DIR', os.path.dirname(os.path.abspath(__file__)))
@@ -48,6 +48,7 @@ def init_db():
                 visible             INTEGER DEFAULT 1,  -- 1 = visible en dashboard
                 pinned              INTEGER DEFAULT 0,  -- 1 = fijada arriba
                 notify_telegram     INTEGER DEFAULT 0,  -- 1 = enviar alertas Telegram
+                tv_visible          INTEGER DEFAULT 1,  -- 1 = mostrar en Modo TV
                 dashboard_order     INTEGER DEFAULT 9999,
                 first_seen          TEXT,
                 last_seen           TEXT,
@@ -168,6 +169,67 @@ def init_db():
             );
 
             CREATE INDEX IF NOT EXISTS idx_tenant_storage_name ON tenant_storage(tenant_name);
+
+            -- ─── Destinos Multi-Canal de Notificaciones (Telegram, Email, etc.) ───
+            CREATE TABLE IF NOT EXISTS notification_destinations (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                name          TEXT NOT NULL,
+                channel_type  TEXT NOT NULL,                 -- telegram | email
+                enabled       INTEGER DEFAULT 1,
+                config        TEXT NOT NULL DEFAULT '{}',    -- JSON (chat_id, bot_token, to_emails, etc.)
+                severities    TEXT NOT NULL DEFAULT '["critical","warning","resolved"]',
+                alert_types   TEXT NOT NULL DEFAULT '[]',    -- JSON array, vacío = todos
+                tenant_ids    TEXT NOT NULL DEFAULT '[]',    -- JSON array, vacío = todos
+                created_at    TEXT NOT NULL,
+                updated_at    TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_notif_dest_type ON notification_destinations(channel_type);
+            CREATE INDEX IF NOT EXISTS idx_notif_dest_en   ON notification_destinations(enabled);
+
+            -- ─── Auditoría de Envíos / Entregas por Destino ──────────────────────
+            CREATE TABLE IF NOT EXISTS notification_deliveries (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                notification_id INTEGER,                     -- FK opcional notifications_sent.id
+                destination_id  INTEGER,
+                destination_name TEXT,
+                channel_type    TEXT,
+                alert_type      TEXT,
+                severity        TEXT,
+                recipient       TEXT,
+                ok              INTEGER NOT NULL,            -- 1 = exitoso, 0 = falló
+                error           TEXT,
+                sent_at         TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_deliv_dest ON notification_deliveries(destination_id);
+            CREATE INDEX IF NOT EXISTS idx_deliv_ts   ON notification_deliveries(sent_at);
+
+            -- ─── Módulo de Seguridad & Amenazas (Ransomware, Antimalware, CyberFit, etc.) ───
+            CREATE TABLE IF NOT EXISTS security_alerts (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                alert_id        TEXT UNIQUE NOT NULL,      -- ID nativo de Acronis o hash único
+                type            TEXT NOT NULL,             -- antimalware.ransomware_detected, etc.
+                category        TEXT NOT NULL,             -- ransomware | malware | web_threat | vulnerability | cyberfit | system
+                severity        TEXT NOT NULL,             -- critical | warning | info
+                tenant_id       TEXT,
+                tenant_name     TEXT,
+                resource_id     TEXT,
+                resource_name   TEXT,
+                title           TEXT,
+                details         TEXT,
+                raw_json        TEXT DEFAULT '{}',
+                status          TEXT DEFAULT 'active',     -- active | acknowledged | resolved
+                first_seen      TEXT NOT NULL,
+                last_seen       TEXT NOT NULL,
+                acknowledged_at TEXT,
+                resolved_at     TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sec_alerts_status   ON security_alerts(status);
+            CREATE INDEX IF NOT EXISTS idx_sec_alerts_category ON security_alerts(category);
+            CREATE INDEX IF NOT EXISTS idx_sec_alerts_tenant   ON security_alerts(tenant_id);
+            CREATE INDEX IF NOT EXISTS idx_sec_alerts_res      ON security_alerts(resource_id);
         """)
 
     # Migraciones en caliente
@@ -192,6 +254,11 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
+        try:
+            conn.execute("ALTER TABLE machines ADD COLUMN tv_visible INTEGER DEFAULT 1")
+        except sqlite3.OperationalError:
+            pass
+
         for col, col_type in [
             ("storage_target", "TEXT DEFAULT 'cloud_acronis'"),
             ("bytes_processed", "INTEGER DEFAULT 0"),
@@ -208,6 +275,8 @@ def init_db():
                 conn.execute(f"ALTER TABLE backup_executions ADD COLUMN {col} {col_type}")
             except sqlite3.OperationalError:
                 pass
+
+        _migrate_legacy_destinations(conn)
 
     print(f"[DB] Base de datos inicializada en: {DB_PATH}")
 
@@ -574,6 +643,257 @@ def set_alert_email_config(data: dict) -> dict:
     set_channel_config('email', current)
     return get_alert_email_config()
 
+# ─────────────────────── Destinos Multi-Canal y Reglas ────────────────────
+
+def _migrate_legacy_destinations(conn):
+    """
+    Migra configuraciones preexistentes de Telegram y Email a notification_destinations
+    solo si la tabla está actualmente vacía.
+    """
+    try:
+        count = conn.execute("SELECT COUNT(*) FROM notification_destinations").fetchone()[0]
+        if count > 0:
+            return
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        import notification_catalog as catalog
+        all_sevs = json.dumps([s['key'] for s in catalog.SEVERITIES])
+
+        # 1. Migrar Telegram
+        raw_tg = None
+        row = conn.execute("SELECT value FROM dashboard_config WHERE key='channel_telegram'").fetchone()
+        if row:
+            try:
+                raw_tg = json.loads(row['value'])
+            except Exception:
+                pass
+
+        tg_chats = []
+        tg_token = ''
+        tg_enabled = 1
+        if isinstance(raw_tg, dict):
+            tg_chats = raw_tg.get('chat_ids') or []
+            tg_token = raw_tg.get('bot_token') or ''
+            tg_enabled = 1 if raw_tg.get('enabled', True) else 0
+
+        # Fallback a variables de entorno si no había en DB
+        if not tg_chats:
+            env_chats = [c.strip() for c in os.getenv('TELEGRAM_CHAT_ID', '').split(',') if c.strip()]
+            if env_chats:
+                tg_chats = env_chats
+                tg_token = os.getenv('TELEGRAM_BOT_TOKEN', '')
+
+        for idx, cid in enumerate(tg_chats, 1):
+            cfg_obj = {'chat_id': cid, 'bot_token': tg_token}
+            conn.execute("""
+                INSERT INTO notification_destinations
+                    (name, channel_type, enabled, config, severities, alert_types, tenant_ids, created_at, updated_at)
+                VALUES (?, 'telegram', ?, ?, ?, '[]', '[]', ?, ?)
+            """, (f"Canal Telegram #{idx} ({cid})", tg_enabled, json.dumps(cfg_obj), all_sevs, now_iso, now_iso))
+
+        # 2. Migrar Email
+        raw_em = None
+        row_em = conn.execute("SELECT value FROM dashboard_config WHERE key='channel_email'").fetchone()
+        if row_em:
+            try:
+                raw_em = json.loads(row_em['value'])
+            except Exception:
+                pass
+
+        em_to = []
+        em_en = 0
+        if isinstance(raw_em, dict):
+            em_to = raw_em.get('to_emails') or []
+            em_en = 1 if (raw_em.get('alerts_enabled') or raw_em.get('enabled')) else 0
+
+        if not em_to:
+            env_to = [e.strip() for e in os.getenv('TO_EMAILS', '').split(',') if e.strip()]
+            if env_to:
+                em_to = env_to
+                em_en = 1
+
+        if em_to:
+            cfg_obj = {'to_emails': em_to}
+            conn.execute("""
+                INSERT INTO notification_destinations
+                    (name, channel_type, enabled, config, severities, alert_types, tenant_ids, created_at, updated_at)
+                VALUES (?, 'email', ?, ?, ?, '[]', '[]', ?, ?)
+            """, ("Email Alertas NOC", em_en, json.dumps(cfg_obj), all_sevs, now_iso, now_iso))
+
+    except Exception as e:
+        print(f"[DB MIGRATION WARN] Error migrando destinos legacy: {e}")
+
+
+def _row_to_destination(row) -> dict:
+    d = dict(row)
+    for field in ('config', 'severities', 'alert_types', 'tenant_ids'):
+        val = d.get(field)
+        if isinstance(val, str):
+            try:
+                d[field] = json.loads(val)
+            except Exception:
+                d[field] = [] if field != 'config' else {}
+        elif val is None:
+            d[field] = [] if field != 'config' else {}
+    return d
+
+
+def list_destinations(enabled_only: bool = False) -> List[dict]:
+    """Retorna la lista de destinos de notificación configurados."""
+    with get_conn() as conn:
+        q = "SELECT * FROM notification_destinations"
+        if enabled_only:
+            q += " WHERE enabled = 1"
+        q += " ORDER BY id ASC"
+        rows = conn.execute(q).fetchall()
+        return [_row_to_destination(r) for r in rows]
+
+
+def get_destination(dest_id: int) -> Optional[dict]:
+    """Retorna un destino por ID."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM notification_destinations WHERE id = ?", (dest_id,)).fetchone()
+        return _row_to_destination(row) if row else None
+
+
+def create_destination(data: dict) -> dict:
+    """Crea un nuevo destino de notificación."""
+    import notification_catalog as catalog
+    now_iso = datetime.now(timezone.utc).isoformat()
+    name = (data.get('name') or 'Nuevo Destino').strip()
+    ch_type = (data.get('channel_type') or 'telegram').strip().lower()
+    enabled = 1 if data.get('enabled', True) else 0
+
+    cfg = data.get('config') or {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+
+    severities = data.get('severities')
+    if not isinstance(severities, list) or not severities:
+        severities = [s['key'] for s in catalog.SEVERITIES]
+
+    alert_types = data.get('alert_types')
+    if not isinstance(alert_types, list):
+        alert_types = []
+
+    tenant_ids = data.get('tenant_ids')
+    if not isinstance(tenant_ids, list):
+        tenant_ids = []
+
+    with get_conn() as conn:
+        cursor = conn.execute("""
+            INSERT INTO notification_destinations
+                (name, channel_type, enabled, config, severities, alert_types, tenant_ids, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            name, ch_type, enabled,
+            json.dumps(cfg),
+            json.dumps(severities),
+            json.dumps(alert_types),
+            json.dumps(tenant_ids),
+            now_iso, now_iso
+        ))
+        new_id = cursor.lastrowid
+    return get_destination(new_id)
+
+
+def update_destination(dest_id: int, data: dict) -> Optional[dict]:
+    """Actualiza un destino existente."""
+    current = get_destination(dest_id)
+    if not current:
+        return None
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    name = (data.get('name') if 'name' in data else current['name']).strip()
+    ch_type = (data.get('channel_type') if 'channel_type' in data else current['channel_type']).strip().lower()
+    enabled = 1 if (data.get('enabled') if 'enabled' in data else current['enabled']) else 0
+
+    cfg = data.get('config') if 'config' in data else current['config']
+    if not isinstance(cfg, dict):
+        cfg = current['config']
+
+    severities = data.get('severities') if 'severities' in data else current['severities']
+    if not isinstance(severities, list):
+        severities = current['severities']
+
+    alert_types = data.get('alert_types') if 'alert_types' in data else current['alert_types']
+    if not isinstance(alert_types, list):
+        alert_types = current['alert_types']
+
+    tenant_ids = data.get('tenant_ids') if 'tenant_ids' in data else current['tenant_ids']
+    if not isinstance(tenant_ids, list):
+        tenant_ids = current['tenant_ids']
+
+    with get_conn() as conn:
+        conn.execute("""
+            UPDATE notification_destinations
+            SET name=?, channel_type=?, enabled=?, config=?, severities=?,
+                alert_types=?, tenant_ids=?, updated_at=?
+            WHERE id=?
+        """, (
+            name, ch_type, enabled,
+            json.dumps(cfg),
+            json.dumps(severities),
+            json.dumps(alert_types),
+            json.dumps(tenant_ids),
+            now_iso, dest_id
+        ))
+    return get_destination(dest_id)
+
+
+def delete_destination(dest_id: int) -> bool:
+    """Elimina un destino por ID."""
+    with get_conn() as conn:
+        r = conn.execute("DELETE FROM notification_destinations WHERE id = ?", (dest_id,))
+        return r.rowcount > 0
+
+
+def get_alert_rules() -> dict:
+    """Retorna las reglas globales activas para cada tipo de alerta."""
+    import notification_catalog as catalog
+    stored = get_config('alert_rules', None)
+    return catalog.merge_rules(stored)
+
+
+def set_alert_rules(rules: dict) -> dict:
+    """Guarda las reglas globales activas."""
+    import notification_catalog as catalog
+    cleaned = catalog.merge_rules(rules)
+    set_config('alert_rules', cleaned)
+    return cleaned
+
+
+def log_delivery(notification_id: Optional[int], destination_id: int, destination_name: str,
+                 channel_type: str, alert_type: str, severity: str,
+                 recipient: str, ok: bool, error: str = None) -> int:
+    """Registra en auditoría el intento de envío hacia un destino."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        with get_conn() as conn:
+            cursor = conn.execute("""
+                INSERT INTO notification_deliveries
+                    (notification_id, destination_id, destination_name, channel_type,
+                     alert_type, severity, recipient, ok, error, sent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                notification_id, destination_id, destination_name, channel_type,
+                alert_type, severity, recipient, 1 if ok else 0, error, now_iso
+            ))
+            return cursor.lastrowid
+    except Exception as e:
+        print(f"[DELIVERY LOG ERROR] {e}")
+        return 0
+
+
+def get_deliveries(limit: int = 50) -> List[dict]:
+    """Retorna los últimos registros de entrega de notificaciones."""
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT * FROM notification_deliveries
+            ORDER BY id DESC LIMIT ?
+        """, (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
 # ─────────────────────── Notificaciones (anti-spam) ───────────────────────
 
 def get_active_notification(vm_id: str, alert_type: str) -> Optional[dict]:
@@ -805,15 +1125,16 @@ def get_latest_activity_for_vm(vm_id_or_name: str) -> Optional[dict]:
 
     with get_conn() as conn:
         # 1. Resolver información de la máquina desde la tabla 'machines'
-        mach = conn.execute("""
+        mach_row = conn.execute("""
             SELECT vm_id, name, backup_size_gb, protection_plan, tenant_id, tenant_name, last_backup_success 
             FROM machines 
             WHERE LOWER(vm_id) = LOWER(?) OR LOWER(name) = LOWER(?)
             LIMIT 1
         """, (vm_id_or_name, vm_id_or_name)).fetchone()
 
-        m_id = mach['vm_id'] if mach else vm_id_or_name
-        m_name = mach['name'] if mach else vm_id_or_name
+        mach = dict(mach_row) if mach_row else None
+        m_id = mach.get('vm_id') if mach else vm_id_or_name
+        m_name = mach.get('name') if mach else vm_id_or_name
 
         # 2. Buscar primero actividades reales de Acronis (excluyendo 'base_%')
         row = conn.execute("""
@@ -1238,4 +1559,636 @@ def get_global_storage_summary() -> dict:
             'total_m365_bytes': totals['total_m365_bytes'] or 0,
             'total_quota_bytes': totals['total_quota_bytes'] or 0
         }
+
+
+# ─────────────────────── Módulo de Seguridad & Amenazas ──────────────────────
+
+def upsert_security_alert(alert_data: dict) -> dict:
+    """
+    Inserta o actualiza una alerta de seguridad (ransomware, malware, etc.).
+    Si ya existía y estaba resuelta, pero vuelve a reportarse activa, la reactiva.
+    """
+    now_iso = alert_data.get('last_seen') or datetime.now(timezone.utc).isoformat()
+    first_seen = alert_data.get('first_seen') or now_iso
+    alert_id = str(alert_data.get('alert_id'))
+    atype = alert_data.get('type', 'security.alert')
+    category = alert_data.get('category', 'other')
+    severity = alert_data.get('severity', 'warning').lower()
+    if severity not in ('critical', 'warning', 'info'):
+        severity = 'critical' if severity in ('high', 'danger') else 'warning'
+
+    tenant_id = alert_data.get('tenant_id') or ''
+    tenant_name = alert_data.get('tenant_name') or ''
+    resource_id = alert_data.get('resource_id') or ''
+    resource_name = alert_data.get('resource_name') or ''
+    title = alert_data.get('title') or atype
+    details = alert_data.get('details') or ''
+    raw_json = json.dumps(alert_data.get('raw_json') or {})
+    status = alert_data.get('status', 'active')
+
+    with get_conn() as conn:
+        existing = conn.execute("SELECT * FROM security_alerts WHERE alert_id = ?", (alert_id,)).fetchone()
+        if existing:
+            new_status = 'active' if status == 'active' else existing['status']
+            res_at = None if new_status == 'active' else existing['resolved_at']
+            conn.execute("""
+                UPDATE security_alerts
+                SET severity = ?, tenant_id = ?, tenant_name = ?,
+                    resource_id = ?, resource_name = ?, title = ?,
+                    details = ?, raw_json = ?, status = ?,
+                    last_seen = ?, resolved_at = ?
+                WHERE alert_id = ?
+            """, (
+                severity, tenant_id, tenant_name,
+                resource_id, resource_name, title,
+                details, raw_json, new_status,
+                now_iso, res_at, alert_id
+            ))
+            return {'id': existing['id'], 'alert_id': alert_id, 'is_new': False}
+        else:
+            cur = conn.execute("""
+                INSERT INTO security_alerts (
+                    alert_id, type, category, severity,
+                    tenant_id, tenant_name, resource_id, resource_name,
+                    title, details, raw_json, status,
+                    first_seen, last_seen, resolved_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                alert_id, atype, category, severity,
+                tenant_id, tenant_name, resource_id, resource_name,
+                title, details, raw_json, status,
+                first_seen, now_iso, (now_iso if status == 'resolved' else None)
+            ))
+            return {'id': cur.lastrowid, 'alert_id': alert_id, 'is_new': True}
+
+
+def get_security_alerts(status: str = None, category: str = None, severity: str = None,
+                        tenant_id: str = None, search: str = None, limit: int = 150) -> List[dict]:
+    """Lista incidentes de seguridad con filtros opcionales."""
+    with get_conn() as conn:
+        q = "SELECT * FROM security_alerts WHERE 1=1"
+        params = []
+
+        if status:
+            if status == 'active':
+                q += " AND status IN ('active', 'acknowledged')"
+            else:
+                q += " AND status = ?"
+                params.append(status)
+
+        if category and category != 'all':
+            q += " AND category = ?"
+            params.append(category)
+
+        if severity and severity != 'all':
+            q += " AND severity = ?"
+            params.append(severity)
+
+        if tenant_id and tenant_id != 'all':
+            q += " AND tenant_id = ?"
+            params.append(tenant_id)
+
+        if search:
+            like = f"%{search.strip().lower()}%"
+            q += " AND (LOWER(resource_name) LIKE ? OR LOWER(title) LIKE ? OR LOWER(details) LIKE ? OR LOWER(tenant_name) LIKE ?)"
+            params.extend([like, like, like, like])
+
+        q += " ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, " \
+             "CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, " \
+             "last_seen DESC LIMIT ?"
+        params.append(limit)
+
+        rows = conn.execute(q, params).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d['raw_json'] = json.loads(d.get('raw_json') or '{}')
+            except Exception:
+                d['raw_json'] = {}
+            result.append(d)
+        return result
+
+
+def get_security_summary() -> dict:
+    """Calcula KPIs agregados para el panel de seguridad."""
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT category, severity, status, COUNT(*) as cnt
+            FROM security_alerts
+            WHERE status != 'resolved'
+            GROUP BY category, severity, status
+        """).fetchall()
+
+        total_active = 0
+        ransomware_count = 0
+        malware_count = 0
+        web_threats_count = 0
+        cyberfit_low_count = 0
+        vulnerabilities_count = 0
+        critical_count = 0
+        warning_count = 0
+
+        for r in rows:
+            cnt = r['cnt']
+            total_active += cnt
+            cat = r['category']
+            sev = r['severity']
+            if cat == 'ransomware':
+                ransomware_count += cnt
+            elif cat == 'malware':
+                malware_count += cnt
+            elif cat == 'web_threat':
+                web_threats_count += cnt
+            elif cat == 'cyberfit':
+                cyberfit_low_count += cnt
+            elif cat == 'vulnerability':
+                vulnerabilities_count += cnt
+
+            if sev == 'critical':
+                critical_count += cnt
+            elif sev == 'warning':
+                warning_count += cnt
+
+        resolved_24h = conn.execute("""
+            SELECT COUNT(*) FROM security_alerts
+            WHERE status = 'resolved' AND resolved_at > datetime('now', '-1 day')
+        """).fetchone()[0]
+
+        return {
+            'total_active': total_active,
+            'ransomware_count': ransomware_count,
+            'malware_count': malware_count,
+            'web_threats_count': web_threats_count,
+            'cyberfit_low_count': cyberfit_low_count,
+            'vulnerabilities_count': vulnerabilities_count,
+            'critical_count': critical_count,
+            'warning_count': warning_count,
+            'resolved_24h': resolved_24h
+        }
+
+
+def acknowledge_security_alert(alert_id: str) -> bool:
+    """Marca un incidente de seguridad como atendido por el operador."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_conn() as conn:
+        r = conn.execute(
+            "UPDATE security_alerts SET status='acknowledged', acknowledged_at=? WHERE alert_id=?",
+            (now_iso, alert_id)
+        )
+        return r.rowcount > 0
+
+
+def resolve_security_alert(alert_id: str, now_iso: str = None) -> bool:
+    """Marca un incidente de seguridad como resuelto."""
+    now_iso = now_iso or datetime.now(timezone.utc).isoformat()
+    with get_conn() as conn:
+        r = conn.execute(
+            "UPDATE security_alerts SET status='resolved', resolved_at=? WHERE alert_id=?",
+            (now_iso, alert_id)
+        )
+        return r.rowcount > 0
+
+
+def resolve_security_alerts_not_in(active_alert_ids: List[str], now_iso: str = None, category_filter: str = None) -> int:
+    """Resuelve alertas nativas que ya no están activas en Acronis."""
+    now_iso = now_iso or datetime.now(timezone.utc).isoformat()
+    with get_conn() as conn:
+        q = "UPDATE security_alerts SET status='resolved', resolved_at=? WHERE status != 'resolved'"
+        params = [now_iso]
+        if category_filter:
+            q += " AND category = ?"
+            params.append(category_filter)
+        else:
+            # Por defecto no resolver alertas generadas internamente por CyberFit
+            q += " AND category != 'cyberfit'"
+        if active_alert_ids:
+            placeholders = ','.join('?' for _ in active_alert_ids)
+            q += f" AND alert_id NOT IN ({placeholders})"
+            params.extend(active_alert_ids)
+        r = conn.execute(q, params)
+        return r.rowcount
+
+
+def get_security_config() -> dict:
+    """Obtiene la configuración de canales para notificaciones de seguridad."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM dashboard_config WHERE key='security_notify_config'").fetchone()
+        if row:
+            try:
+                return json.loads(row['value'])
+            except Exception:
+                pass
+        return {
+            'notify_telegram': True,
+            'notify_email': True,
+            'ransomware_immediate': True,
+            'notify_antimalware': True,
+            'notify_web_threats': True,
+            'notify_cyberfit': True,
+            'notify_vulnerabilities': False
+        }
+
+
+def set_security_config(cfg: dict) -> dict:
+    """Guarda la configuración de canales para notificaciones de seguridad."""
+    current = get_security_config()
+    current.update(cfg)
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO dashboard_config (key, value) VALUES ('security_notify_config', ?)",
+            (json.dumps(current),)
+        )
+    return current
+
+
+# ─────────────────────── Modo TV / Centro de Monitoreo ─────────────────────────
+
+def get_tv_config() -> dict:
+    """Obtiene la configuración del modo TV."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM dashboard_config WHERE key='tv_monitor_config'").fetchone()
+        if row:
+            try:
+                return json.loads(row['value'])
+            except Exception:
+                pass
+    return {
+        'screen_name': 'NOC Central - Philco ATV20',
+        'rotation_interval': 15,          # segundos por página
+        'only_incidents': False,          # True: solo advertencias y críticos
+        'min_interrupt_severity': 'critical', # 'critical' o 'warning' para interrumpir rotación
+        'takeover_duration': 12,          # segundos que dura la pantalla de incidente
+        'audio_enabled': False,           # sonido desactivado por defecto
+        'grid_columns': 3,                # columnas de cuadrícula (2 a 6)
+        'grid_rows': 2,                   # filas de cuadrícula (1 a 4)
+        'grid_density': 'auto',           # auto | compact | comfortable
+        'cards_per_page': 6,              # tarjetas por página (grid_columns * grid_rows)
+        'tenant_filter': '',              # filtro por cliente opcional
+        'theme': 'dark-backupcode',
+        'auto_refresh_seconds': 10        # frecuencia de consulta al backend
+    }
+
+
+def set_tv_config(cfg: dict) -> dict:
+    """Guarda la configuración del modo TV."""
+    current = get_tv_config()
+    current.update(cfg)
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO dashboard_config (key, value) VALUES ('tv_monitor_config', ?)",
+            (json.dumps(current),)
+        )
+    return current
+
+
+def get_tv_machines_selection(tenant_id: str = None) -> list:
+    """Devuelve el inventario completo de equipos con su estado de selección para Modo TV."""
+    with get_conn() as conn:
+        q = """
+            SELECT vm_id, name, tenant_id, tenant_name, protection_plan, 
+                   protection_status, cyberfit_score, last_backup_success, tv_visible
+            FROM machines
+        """
+        params = []
+        if tenant_id:
+            q += " WHERE tenant_id = ?"
+            params.append(tenant_id)
+        q += " ORDER BY tenant_name ASC, name ASC"
+        rows = conn.execute(q, params).fetchall()
+        return [dict(r) for r in rows]
+
+
+def set_machine_tv_visibility(vm_id: str, tv_visible: bool) -> bool:
+    """Actualiza la visibilidad de una máquina específica para el Modo TV."""
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE machines SET tv_visible = ? WHERE vm_id = ?",
+            (1 if tv_visible else 0, vm_id)
+        )
+        return True
+
+
+def set_bulk_tv_visibility(tv_visible: bool, tenant_id: str = None, vm_ids: list = None) -> int:
+    """Actualiza masivamente la visibilidad de equipos en el Modo TV."""
+    with get_conn() as conn:
+        if vm_ids and isinstance(vm_ids, list):
+            placeholders = ','.join(['?'] * len(vm_ids))
+            conn.execute(
+                f"UPDATE machines SET tv_visible = ? WHERE vm_id IN ({placeholders})",
+                [1 if tv_visible else 0] + vm_ids
+            )
+            return len(vm_ids)
+        elif tenant_id:
+            cur = conn.execute(
+                "UPDATE machines SET tv_visible = ? WHERE tenant_id = ?",
+                (1 if tv_visible else 0, tenant_id)
+            )
+            return cur.rowcount
+        else:
+            cur = conn.execute(
+                "UPDATE machines SET tv_visible = ?",
+                (1 if tv_visible else 0,)
+            )
+            return cur.rowcount
+
+
+def get_tv_data(tenant_id: str = None, only_incidents: bool = False, filter_tv_selected: bool = True) -> dict:
+    """
+    Genera el payload optimizado para la pantalla TV (Philco ATV20).
+    Calcula severidades operativas, incidentes, duración y estado de frescura sin sobrecargar el cliente.
+    Por defecto solo incluye equipos seleccionados con tv_visible = 1.
+    """
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    with get_conn() as conn:
+        # 1. Incidentes de seguridad activos
+        sec_rows = conn.execute("""
+            SELECT * FROM security_alerts 
+            WHERE status='active'
+            ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END,
+                     last_seen DESC
+        """).fetchall()
+
+        security_alerts_by_resource = {}
+        critical_security_events = []
+        ransomware_active = 0
+        malware_active = 0
+
+        for r in sec_rows:
+            d = dict(r)
+            res_id = d.get('resource_id')
+            if res_id and res_id not in security_alerts_by_resource:
+                security_alerts_by_resource[res_id] = d
+
+            cat = (d.get('category') or '').lower()
+            sev = (d.get('severity') or '').lower()
+            if cat == 'ransomware':
+                ransomware_active += 1
+            elif cat == 'antimalware':
+                malware_active += 1
+
+            if sev == 'critical' or cat == 'ransomware':
+                critical_security_events.append({
+                    'id': f"sec_{d['id']}",
+                    'source': 'security_alert',
+                    'category': cat,
+                    'title': d.get('title') or 'Amenaza de Seguridad Detectada',
+                    'machine_id': d.get('resource_id'),
+                    'machine_name': d.get('resource_name') or 'Dispositivo',
+                    'tenant_name': d.get('tenant_name') or 'Cliente',
+                    'severity': 'critical',
+                    'timestamp': d.get('last_seen') or d.get('first_seen'),
+                    'details': d.get('details') or ''
+                })
+
+        # 2. Notificaciones activas para obtener tiempos de inicio de incidentes
+        notif_rows = conn.execute("""
+            SELECT vm_id, alert_type, severity, first_sent 
+            FROM notifications_sent 
+            WHERE resolved_at IS NULL
+        """).fetchall()
+        active_notifs = {}
+        for nr in notif_rows:
+            vid = nr['vm_id']
+            if vid not in active_notifs:
+                active_notifs[vid] = []
+            active_notifs[vid].append(dict(nr))
+
+        # 3. Recuperaciones recientes (últimos 45 minutos)
+        recovery_cutoff = (now - timedelta(minutes=45)).isoformat()
+        rec_rows = conn.execute("""
+            SELECT vm_id, vm_name, tenant_name, alert_type, severity, resolved_at 
+            FROM notifications_sent 
+            WHERE resolved_at IS NOT NULL AND resolved_at >= ?
+            ORDER BY resolved_at DESC LIMIT 10
+        """, (recovery_cutoff,)).fetchall()
+        recent_recoveries = [dict(r) for r in rec_rows]
+
+        # 4. Consulta de máquinas (con filtro tv_visible si está habilitado)
+        conditions = []
+        params = []
+        if filter_tv_selected:
+            conditions.append("tv_visible = 1")
+        if tenant_id:
+            conditions.append("tenant_id = ?")
+            params.append(tenant_id)
+
+        where_clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        query = f"SELECT * FROM machines{where_clause} ORDER BY pinned DESC, dashboard_order ASC, name ASC"
+
+        mach_rows = conn.execute(query, params).fetchall()
+
+    # Procesamiento y cálculo de prioridades operativas
+    processed_machines = []
+    stat_total = len(mach_rows)
+    stat_crit = 0
+    stat_warn = 0
+    stat_ok = 0
+    stat_unprotected = 0
+    stat_backup_failed = 0
+    latest_update = None
+    critical_machine_events = []
+
+    for row in mach_rows:
+        m = dict(row)
+        m_id = m.get('vm_id')
+        m_name = m.get('name') or m_id
+        t_name = m.get('tenant_name') or 'Cliente'
+        plan = m.get('protection_plan') or 'Sin Plan'
+        pstatus = (m.get('protection_status') or 'unknown').lower()
+        last_b_iso = m.get('last_backup_success')
+        last_seen_iso = m.get('last_seen') or m.get('last_changed')
+
+        if last_seen_iso and (not latest_update or last_seen_iso > latest_update):
+            latest_update = last_seen_iso
+
+        hours_since_backup = None
+        if last_b_iso:
+            try:
+                clean_iso = last_b_iso.replace('Z', '+00:00')
+                dt_b = datetime.fromisoformat(clean_iso)
+                if dt_b.tzinfo is None:
+                    dt_b = dt_b.replace(tzinfo=timezone.utc)
+                hours_since_backup = max(0.0, (now - dt_b).total_seconds() / 3600.0)
+            except Exception:
+                pass
+
+        plan_lower = plan.lower()
+        has_plan = plan_lower not in ('sin plan', 'no plan', '', 'none')
+        plan_has_backup = any(k in plan_lower for k in ('backup', 'respaldo', 'complete', 'sql', 'pst', 'archivos', 'entire', 'prospecto', 'servidor')) or bool(m.get('backup_size_gb')) or bool(last_b_iso)
+
+        # Severidad original de la plataforma Acronis
+        platform_severity = pstatus if pstatus in ('critical', 'warning', 'ok') else ('warning' if not has_plan else 'unknown')
+
+        # Prioridad operativa para pantalla TV
+        sec_alert = security_alerts_by_resource.get(m_id)
+        operational_priority = 'ok'
+        issue_title = "Protegido"
+        issue_description = "Políticas y respaldos al día"
+
+        if sec_alert and (sec_alert.get('severity') == 'critical' or sec_alert.get('category') == 'ransomware'):
+            operational_priority = 'critical'
+            issue_title = sec_alert.get('title') or "Amenaza Crítica Detectada"
+            issue_description = sec_alert.get('details') or "Incidente de seguridad activo en el endpoint"
+        elif pstatus == 'critical':
+            operational_priority = 'critical'
+            issue_title = "Protección Crítica"
+            issue_description = "Acronis reporta estado crítico en las políticas del equipo"
+        elif plan_has_backup and hours_since_backup is not None and hours_since_backup >= 48:
+            operational_priority = 'critical'
+            stat_backup_failed += 1
+            issue_title = f"Respaldo Crítico ({int(hours_since_backup)}h)"
+            issue_description = f"Sin respaldo exitoso desde hace {int(hours_since_backup)} horas (>48h)"
+        elif sec_alert:
+            operational_priority = 'warning'
+            issue_title = sec_alert.get('title') or "Advertencia de Seguridad"
+            issue_description = sec_alert.get('details') or "Alerta de seguridad activa"
+        elif pstatus == 'warning':
+            operational_priority = 'warning'
+            issue_title = "Advertencia de Protección"
+            issue_description = "Acronis reporta advertencia en estado o tareas"
+        elif plan_has_backup and hours_since_backup is not None and hours_since_backup >= 25:
+            operational_priority = 'warning'
+            stat_backup_failed += 1
+            issue_title = f"Respaldo Atrasado ({int(hours_since_backup)}h)"
+            issue_description = f"Último respaldo hace {int(hours_since_backup)} horas (>25h)"
+        elif not has_plan:
+            operational_priority = 'warning'
+            stat_unprotected += 1
+            issue_title = "Sin Plan de Protección"
+            issue_description = "Equipo sin directiva ni plan asignado en la consola"
+        elif m.get('cyberfit_score', 0) > 0 and m.get('cyberfit_score', 0) < 600:
+            operational_priority = 'warning'
+            issue_title = f"CyberFit Bajo ({m.get('cyberfit_score')}/600)"
+            issue_description = "Puntaje de postura de seguridad bajo el umbral recomendado"
+        else:
+            operational_priority = 'ok'
+
+        if operational_priority == 'critical':
+            stat_crit += 1
+        elif operational_priority == 'warning':
+            stat_warn += 1
+        else:
+            stat_ok += 1
+
+        incident_duration_str = None
+        incident_start_iso = None
+        if operational_priority in ('critical', 'warning'):
+            m_notifs = active_notifs.get(m_id, [])
+            if m_notifs:
+                incident_start_iso = m_notifs[0].get('first_sent')
+            elif sec_alert and sec_alert.get('first_seen'):
+                incident_start_iso = sec_alert.get('first_seen')
+            elif hours_since_backup and hours_since_backup >= 25:
+                overdue_h = int(hours_since_backup - 24)
+                incident_duration_str = f"{overdue_h}h vencido"
+
+            if incident_start_iso and not incident_duration_str:
+                try:
+                    dt_inc = datetime.fromisoformat(incident_start_iso.replace('Z', '+00:00'))
+                    if dt_inc.tzinfo is None:
+                        dt_inc = dt_inc.replace(tzinfo=timezone.utc)
+                    sec_diff = max(0, int((now - dt_inc).total_seconds()))
+                    if sec_diff < 3600:
+                        incident_duration_str = f"{sec_diff // 60}m"
+                    elif sec_diff < 86400:
+                        h = sec_diff // 3600
+                        m_rem = (sec_diff % 3600) // 60
+                        incident_duration_str = f"{h}h {m_rem}m"
+                    else:
+                        d = sec_diff // 86400
+                        h_rem = (sec_diff % 86400) // 3600
+                        incident_duration_str = f"{d}d {h_rem}h"
+                except Exception:
+                    pass
+
+        last_b_formatted = "Sin registro"
+        if hours_since_backup is not None:
+            if hours_since_backup < 1:
+                last_b_formatted = f"Hace {int(hours_since_backup * 60)} min"
+            elif hours_since_backup < 24:
+                last_b_formatted = f"Hace {int(hours_since_backup)}h"
+            elif hours_since_backup < 48:
+                last_b_formatted = f"Ayer ({int(hours_since_backup)}h)"
+            else:
+                last_b_formatted = f"Hace {int(hours_since_backup // 24)}d ({int(hours_since_backup)}h)"
+
+        if operational_priority == 'critical':
+            critical_machine_events.append({
+                'id': f"mach_{m_id}",
+                'source': 'machine_critical',
+                'category': 'critical_protection',
+                'title': issue_title,
+                'machine_id': m_id,
+                'machine_name': m_name,
+                'tenant_name': t_name,
+                'severity': 'critical',
+                'timestamp': incident_start_iso or now_iso,
+                'details': issue_description
+            })
+
+        processed_machines.append({
+            'vm_id': m_id,
+            'name': m_name,
+            'tenant_id': m.get('tenant_id'),
+            'tenant_name': t_name,
+            'protection_plan': plan,
+            'platform_severity': platform_severity,
+            'operational_priority': operational_priority,
+            'issue_title': issue_title,
+            'issue_description': issue_description,
+            'last_backup_iso': last_b_iso,
+            'last_backup_formatted': last_b_formatted,
+            'hours_since_backup': round(hours_since_backup, 1) if hours_since_backup is not None else None,
+            'incident_duration': incident_duration_str or 'Activo',
+            'cyberfit_score': m.get('cyberfit_score', 0),
+            'agent_version': m.get('agent_version') or 'N/A',
+            'pinned': bool(m.get('pinned'))
+        })
+
+    if only_incidents:
+        display_machines = [m for m in processed_machines if m['operational_priority'] in ('critical', 'warning')]
+    else:
+        prio_order = {'critical': 0, 'warning': 1, 'ok': 2}
+        display_machines = sorted(
+            processed_machines,
+            key=lambda x: (0 if x['pinned'] else 1, prio_order.get(x['operational_priority'], 3), x['name'].lower())
+        )
+
+    data_age_sec = 0
+    if latest_update:
+        try:
+            dt_up = datetime.fromisoformat(latest_update.replace('Z', '+00:00'))
+            if dt_up.tzinfo is None:
+                dt_up = dt_up.replace(tzinfo=timezone.utc)
+            data_age_sec = max(0, int((now - dt_up).total_seconds()))
+        except Exception:
+            pass
+
+    all_critical_events = critical_security_events + critical_machine_events
+
+    return {
+        'stats': {
+            'total_machines': stat_total,
+            'critical_count': stat_crit,
+            'warning_count': stat_warn,
+            'ok_count': stat_ok,
+            'unprotected_count': stat_unprotected,
+            'backup_failed_count': stat_backup_failed,
+            'ransomware_count': ransomware_active,
+            'malware_count': malware_active,
+            'security_alerts_count': len(sec_rows)
+        },
+        'machines': display_machines,
+        'critical_events': all_critical_events,
+        'recent_recoveries': recent_recoveries,
+        'server_time': now_iso,
+        'last_sync': latest_update or now_iso,
+        'data_age_seconds': data_age_sec,
+        'is_stale': data_age_sec > 180
+    }
+
+
 

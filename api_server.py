@@ -31,6 +31,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 sys.path.insert(0, APP_DIR)
 import acronis_db as db
+import notification_catalog as catalog
 
 # Flask sirve archivos estáticos desde el directorio de la app (index.html, etc.)
 app = Flask(__name__, static_folder=APP_DIR, static_url_path='')
@@ -44,11 +45,33 @@ def success(data, **kwargs):
 def error(msg, code=400):
     return jsonify({'ok': False, 'error': msg}), code
 
+@app.errorhandler(404)
+def handle_404(e):
+    if request.path.startswith('/api/'):
+        return jsonify({'ok': False, 'error': f"Ruta no encontrada: {request.path}"}), 404
+    return send_from_directory(APP_DIR, 'index.html')
+
+@app.errorhandler(500)
+def handle_500(e):
+    if request.path.startswith('/api/'):
+        return jsonify({'ok': False, 'error': f"Error interno del servidor: {str(e)}"}), 500
+    return "Error interno del servidor", 500
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    if request.path.startswith('/api/'):
+        return jsonify({'ok': False, 'error': f"Excepción en API: {str(e)}"}), 500
+    return "Error en la aplicación", 500
+
 # ────────────────────────── Rutas estáticas ────────────────────────────────
 
 @app.route('/')
 def index():
     return send_from_directory(APP_DIR, 'index.html')
+
+@app.route('/tv')
+def tv_view():
+    return send_from_directory(APP_DIR, 'tv.html')
 
 @app.route('/backupcode_logo.png')
 def backupcode_logo():
@@ -677,6 +700,169 @@ def _test_telegram(cfg: dict):
     return error(f"Falló para todos los chats: {fail_list}")
 
 
+# ────────────────────────── API: Ruteo de Notificaciones Multi-Canal ──────
+
+@app.route('/api/notify/catalog', methods=['GET'])
+def api_notify_catalog():
+    """Retorna el catálogo de severidades, tipos de alerta y lista de clientes/tenants."""
+    machines = db.get_all_machines()
+    tenants_dict = {}
+    for m in machines:
+        tid = m.get('tenant_id')
+        tname = m.get('tenant_name') or tid
+        if tid and tid not in tenants_dict:
+            tenants_dict[tid] = {'id': tid, 'name': tname}
+
+    return success({
+        'severities': catalog.SEVERITIES,
+        'alert_types': catalog.ALERT_TYPES,
+        'tenants': sorted(list(tenants_dict.values()), key=lambda x: str(x['name']).lower())
+    })
+
+
+@app.route('/api/notify/rules', methods=['GET'])
+def api_notify_rules_get():
+    """Retorna las reglas globales activas para cada tipo de alerta."""
+    return success(db.get_alert_rules())
+
+
+@app.route('/api/notify/rules', methods=['POST'])
+def api_notify_rules_set():
+    """Actualiza las reglas globales de tipos de alerta."""
+    body = request.get_json(silent=True) or {}
+    updated = db.set_alert_rules(body)
+    return success(updated)
+
+
+@app.route('/api/notify/destinations', methods=['GET'])
+def api_notify_destinations_get():
+    """Lista todos los destinos de notificación configurados."""
+    return success(db.list_destinations())
+
+
+@app.route('/api/notify/destinations', methods=['POST'])
+def api_notify_destinations_post():
+    """Crea un nuevo destino de notificación."""
+    body = request.get_json(silent=True) or {}
+    created = db.create_destination(body)
+    return success(created)
+
+
+@app.route('/api/notify/destinations/<int:dest_id>', methods=['GET'])
+def api_notify_destination_get_one(dest_id):
+    """Obtiene el detalle de un destino específico."""
+    dest = db.get_destination(dest_id)
+    if not dest:
+        return error(f"Destino {dest_id} no encontrado", 404)
+    return success(dest)
+
+
+@app.route('/api/notify/destinations/<int:dest_id>', methods=['PUT'])
+def api_notify_destination_put(dest_id):
+    """Actualiza configuración y filtros de un destino."""
+    body = request.get_json(silent=True) or {}
+    updated = db.update_destination(dest_id, body)
+    if not updated:
+        return error(f"Destino {dest_id} no encontrado", 404)
+    return success(updated)
+
+
+@app.route('/api/notify/destinations/<int:dest_id>', methods=['DELETE'])
+def api_notify_destination_delete(dest_id):
+    """Elimina un destino de notificación."""
+    ok = db.delete_destination(dest_id)
+    if not ok:
+        return error(f"Destino {dest_id} no encontrado", 404)
+    return success({'deleted': True, 'id': dest_id})
+
+
+@app.route('/api/notify/destinations/<int:dest_id>/test', methods=['POST'])
+def api_destination_test(dest_id):
+    """Envía un mensaje de prueba a un destino de notificación específico."""
+    dest = db.get_destination(dest_id)
+    if not dest:
+        return error(f"Destino {dest_id} no encontrado", 404)
+
+    import notification_engine as notif
+    ch_type = dest.get('channel_type')
+    cfg = dest.get('config') or {}
+    dest_name = dest.get('name') or f"Destino #{dest_id}"
+    now_str = notif.now_chile().strftime('%d/%m/%Y %H:%M:%S')
+
+    if ch_type == 'telegram':
+        chat_ids = cfg.get('chat_ids')
+        if not chat_ids and cfg.get('chat_id'):
+            chat_ids = [cfg.get('chat_id')]
+        elif isinstance(chat_ids, str):
+            chat_ids = [c.strip() for c in chat_ids.split(',') if c.strip()]
+        bot_token = cfg.get('bot_token') or None
+        if not chat_ids:
+            return error("El destino no tiene Chat ID configurado.", 400)
+
+        msg = (
+            f"🔔 <b>PRUEBA DE CANAL TELEGRAM</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📌 Destino: <b>{dest_name}</b>\n"
+            f"⚙️ Bot: {'Personalizado' if bot_token else 'Global del Sistema'}\n"
+            f"🕐 Fecha/Hora: {now_str}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"✅ Este canal de Telegram está correctamente vinculado y listo para recibir alertas según sus filtros configurados."
+        )
+        all_ok = True
+        err_msgs = []
+        for cid in chat_ids:
+            ok, err_msg = notif.send_telegram_to_chat(msg, str(cid), bot_token=bot_token)
+            db.log_delivery(None, dest_id, dest_name, 'telegram', 'TEST', 'info', str(cid), ok, err_msg)
+            if not ok:
+                all_ok = False
+                err_msgs.append(f"{cid}: {err_msg}")
+        if all_ok:
+            return success({'sent': True, 'chat_ids': chat_ids, 'message': 'Mensaje de prueba enviado exitosamente'})
+        return error(f"Fallo al enviar a Telegram: {'; '.join(err_msgs)}", 400)
+
+    elif ch_type == 'email':
+        to_emails = cfg.get('to_emails') or []
+        if isinstance(to_emails, str):
+            to_emails = [e.strip() for e in to_emails.split(',') if e.strip()]
+        if not to_emails:
+            return error("El destino no tiene correos destinatarios configurados.", 400)
+
+        subject = f"🔔 [Prueba de Canal] Alertas Acronis — {dest_name} ({now_str})"
+        html = f"""
+        <div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;background:#0f172a;color:#f8fafc;padding:24px;border-radius:10px;max-width:600px;margin:0 auto;border:1px solid #3b82f655;">
+          <div style="margin-bottom:16px;">
+            <span style="background:#3b82f6;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:bold;">CANAL DE ALERTA</span>
+            <span style="color:#94a3b8;font-size:12px;margin-left:8px;">{now_str}</span>
+          </div>
+          <h3 style="color:#f8fafc;margin:0 0 10px 0;">Prueba de Destino: {dest_name}</h3>
+          <p style="font-size:13px;color:#cbd5e1;line-height:1.5;">Este correo confirma que el destino está correctamente configurado y recibirá notificaciones según los filtros asignados.</p>
+          <div style="background:#1e293b;border-radius:8px;padding:14px;margin:16px 0;font-size:12px;border:1px solid #334155;">
+            <p style="margin:4px 0;"><strong>Destino:</strong> {dest_name}</p>
+            <p style="margin:4px 0;"><strong>Canal:</strong> Correo Electrónico (SMTP)</p>
+            <p style="margin:4px 0;"><strong>Destinatarios:</strong> {', '.join(to_emails)}</p>
+            <p style="margin:4px 0;"><strong>Severidades:</strong> {', '.join(dest.get('severities', []))}</p>
+          </div>
+          <div style="font-size:11px;color:#64748b;margin-top:20px;border-top:1px solid #334155;padding-top:10px;">
+            Backupcode Acronis Monitor &bull; Notificaciones Multi-Canal
+          </div>
+        </div>
+        """
+        ok, err_msg = notif.send_email_detailed(subject, html, to_addrs=to_emails)
+        db.log_delivery(None, dest_id, dest_name, 'email', 'TEST', 'info', ', '.join(to_emails), ok, err_msg)
+        if ok:
+            return success({'sent': True, 'recipients': to_emails, 'message': 'Correo de prueba enviado exitosamente'})
+        return error(f"Fallo al enviar correo: {err_msg}", 400)
+
+    return error(f"Tipo de canal '{ch_type}' no soportado", 400)
+
+
+@app.route('/api/notify/deliveries', methods=['GET'])
+def api_notify_deliveries_get():
+    """Retorna el historial de entregas de notificaciones."""
+    limit = request.args.get('limit', 50, type=int)
+    return success(db.get_deliveries(limit=limit))
+
+
 # ────────────────────────── API: Reportes Ejecutivos ───────────────────────
 
 @app.route('/api/reports/config', methods=['GET'])
@@ -815,6 +1001,166 @@ def sync_tenants_storage():
         }, message=f"Sincronizados {updated} clientes con éxito")
     except Exception as e:
         return error(f"Error sincronizando almacenamiento de clientes: {str(e)}", 500)
+
+
+# ─────────────────────── API: Módulo de Seguridad & Amenazas ────────────────
+
+@app.route('/api/security/alerts', methods=['GET'])
+def api_security_alerts():
+    """Lista las alertas e incidentes de seguridad (ransomware, malware, etc.)."""
+    status = request.args.get('status')
+    category = request.args.get('category')
+    severity = request.args.get('severity')
+    tenant_id = request.args.get('tenant_id')
+    search = request.args.get('search')
+    limit = int(request.args.get('limit', 200))
+
+    alerts = db.get_security_alerts(
+        status=status,
+        category=category,
+        severity=severity,
+        tenant_id=tenant_id,
+        search=search,
+        limit=limit
+    )
+    summary = db.get_security_summary()
+    return success(alerts, summary=summary)
+
+
+@app.route('/api/security/summary', methods=['GET'])
+def api_security_summary():
+    """Retorna las métricas y KPIs de seguridad para los paneles."""
+    return success(db.get_security_summary())
+
+
+@app.route('/api/security/alerts/<path:alert_id>/acknowledge', methods=['POST'])
+def api_security_acknowledge(alert_id):
+    """Marca un incidente de seguridad como atendido."""
+    ok = db.acknowledge_security_alert(alert_id)
+    if not ok:
+        return error(f"Alerta {alert_id} no encontrada", 404)
+    return success({'acknowledged': True, 'alert_id': alert_id})
+
+
+@app.route('/api/security/alerts/<path:alert_id>/resolve', methods=['POST'])
+def api_security_resolve(alert_id):
+    """Marca un incidente de seguridad como resuelto manualmente."""
+    ok = db.resolve_security_alert(alert_id)
+    if not ok:
+        return error(f"Alerta {alert_id} no encontrada", 404)
+    return success({'resolved': True, 'alert_id': alert_id})
+
+
+@app.route('/api/security/config', methods=['GET'])
+def api_security_get_config():
+    """Obtiene la configuración de canales para alertas de seguridad."""
+    return success(db.get_security_config())
+
+
+@app.route('/api/security/config', methods=['POST'])
+def api_security_set_config():
+    """Guarda la configuración opcional de canales (Telegram / Email) para seguridad."""
+    data = request.get_json() or {}
+    updated = db.set_security_config(data)
+    return success(updated, message="Configuración de notificaciones de seguridad guardada con éxito")
+
+
+@app.route('/api/security/sync', methods=['POST'])
+def api_security_sync():
+    """Sincroniza bajo demanda las alertas de seguridad desde Acronis."""
+    try:
+        import acronis_monitor
+        poller = acronis_monitor.AcronisMonitor(
+            acronis_monitor.CLIENT_ID,
+            acronis_monitor.CLIENT_SECRET,
+            acronis_monitor.DC_URL
+        )
+        updated = poller.fetch_security_alerts()
+        alerts = db.get_security_alerts(limit=200)
+        summary = db.get_security_summary()
+        return success({
+            'updated_count': updated,
+            'summary': summary,
+            'alerts': alerts
+        }, message=f"Sincronizados {updated} incidentes de seguridad con éxito")
+    except Exception as e:
+        return error(f"Error sincronizando alertas de seguridad: {str(e)}", 500)
+
+
+# ────────────────────────── API: Modo TV (Centro de Monitoreo) ─────────────
+
+@app.route('/api/tv/data', methods=['GET'])
+def api_tv_data():
+    """
+    Endpoint de alta eficiencia para Centro de Monitoreo / Modo TV (Philco ATV20).
+    Devuelve datos procesados, estadísticas, eventos críticos para interrupción y recuperaciones.
+    """
+    tenant_id = request.args.get('tenant_id')
+    only_incidents = request.args.get('only_incidents', 'false').lower() in ('true', '1')
+    filter_tv_selected = request.args.get('filter_tv_selected', 'true').lower() in ('true', '1')
+    try:
+        data = db.get_tv_data(tenant_id=tenant_id, only_incidents=only_incidents, filter_tv_selected=filter_tv_selected)
+        return success(data)
+    except Exception as e:
+        return error(f"Error al obtener datos para modo TV: {str(e)}", 500)
+
+
+@app.route('/api/tv/machines-selection', methods=['GET'])
+def api_tv_machines_selection_get():
+    """Obtiene la lista de máquinas y su estado de visibilidad en Modo TV."""
+    tenant_id = request.args.get('tenant_id')
+    try:
+        machines = db.get_tv_machines_selection(tenant_id=tenant_id)
+        return success(machines)
+    except Exception as e:
+        return error(f"Error al obtener lista de selección TV: {str(e)}", 500)
+
+
+@app.route('/api/tv/machines-selection', methods=['POST'])
+def api_tv_machines_selection_post():
+    """Actualiza la selección de equipos a mostrar en Modo TV (individual o masivo)."""
+    body = request.get_json(silent=True) or {}
+    try:
+        # Caso 1: Actualización masiva por lista de vm_ids
+        if 'vm_ids' in body:
+            vm_ids = body.get('vm_ids', [])
+            tv_visible = bool(body.get('tv_visible', True))
+            updated = db.set_bulk_tv_visibility(tv_visible, vm_ids=vm_ids)
+            return success({'updated': updated, 'tv_visible': tv_visible})
+
+        # Caso 2: Acción masiva por cliente o total
+        if 'bulk_action' in body:
+            action = body.get('bulk_action')
+            tenant_id = body.get('tenant_id')
+            tv_visible = action in ('include_all', 'select_all', 'enable')
+            updated = db.set_bulk_tv_visibility(tv_visible, tenant_id=tenant_id)
+            return success({'updated': updated, 'tv_visible': tv_visible})
+
+        # Caso 3: Actualización individual
+        vm_id = body.get('vm_id')
+        tv_visible = bool(body.get('tv_visible', True))
+        if vm_id:
+            db.set_machine_tv_visibility(vm_id, tv_visible)
+            return success({'vm_id': vm_id, 'tv_visible': tv_visible})
+
+        return error("Parámetros inválidos para selección de equipos TV", 400)
+    except Exception as e:
+        return error(f"Error al actualizar selección TV: {str(e)}", 500)
+
+
+@app.route('/api/tv/config', methods=['GET'])
+def api_get_tv_config():
+    """Obtiene la configuración actual para las pantallas TV."""
+    cfg = db.get_tv_config()
+    return success(cfg)
+
+
+@app.route('/api/tv/config', methods=['POST'])
+def api_set_tv_config():
+    """Actualiza la configuración para las pantallas TV."""
+    body = request.get_json(silent=True) or {}
+    updated = db.set_tv_config(body)
+    return success(updated, message="Configuración de Modo TV guardada exitosamente")
 
 
 # ────────────────────────────── Main ──────────────────────────────────────

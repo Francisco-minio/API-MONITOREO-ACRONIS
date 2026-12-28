@@ -76,6 +76,10 @@ class AcronisMonitor:
         if not self.token or time.time() >= self.token_expires:
             self.get_token()
 
+    def get_headers(self):
+        self.ensure_token()
+        return {'Authorization': f'Bearer {self.token}'}
+
     # ── Fetch API ──────────────────────────────────────────────────────────
 
     def fetch_resource_statuses(self) -> list:
@@ -514,6 +518,214 @@ class AcronisMonitor:
 
         return updated
 
+    def fetch_security_alerts(self) -> int:
+        """
+        Consulta las alertas nativas desde la API de Acronis (/api/alert_manager/v1/alerts)
+        y sincroniza el módulo de Seguridad & Amenazas (Ransomware, Malware, CyberFit, Amenazas Web/URL, etc.).
+        """
+        now_iso = datetime.now(timezone.utc).isoformat()
+        headers = self.get_headers()
+        params = {'limit': 100}
+        all_alerts = []
+        cursor = None
+        max_pages = 30  # Hasta 3000 alertas para no saturar memoria
+
+        page_count = 0
+        while page_count < max_pages:
+            if cursor:
+                params['after'] = cursor
+            try:
+                r = requests.get(f"{self.dc_url}/api/alert_manager/v1/alerts", headers=headers, params=params, timeout=30)
+                if r.status_code == 401:
+                    self.get_token()
+                    headers = self.get_headers()
+                    r = requests.get(f"{self.dc_url}/api/alert_manager/v1/alerts", headers=headers, params=params, timeout=30)
+                if r.status_code == 404:
+                    print("  [SECURITY ALERTS] Endpoint no disponible o no soportado en este tenant.")
+                    break
+                r.raise_for_status()
+                data = r.json()
+                items = data.get('items', [])
+                all_alerts.extend(items)
+                cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                page_count += 1
+                if not cursor or not items:
+                    break
+            except Exception as e:
+                print(f"  [SECURITY ALERTS ERROR] {e}")
+                break
+
+        updated = 0
+        active_native_ids = []
+
+        # Mapa de máquinas y tenants para enriquecimiento
+        machine_map = {}
+        try:
+            for m in db.get_all_machines():
+                vid = (m.get('vm_id') or '').lower()
+                name_key = (m.get('name') or '').lower()
+                if vid:
+                    machine_map[vid] = m
+                if name_key:
+                    machine_map[name_key] = m
+        except Exception:
+            pass
+
+        tenant_map = {}
+        try:
+            for ts in db.get_all_tenant_storages():
+                tid = str(ts.get('tenant_id') or '')
+                if tid:
+                    tenant_map[tid] = ts.get('tenant_name') or ''
+        except Exception:
+            pass
+
+        for alert in all_alerts:
+            atype = alert.get('type', '')
+            alert_id = str(alert.get('id', atype))
+            active_native_ids.append(alert_id)
+
+            details_obj = alert.get('details', {})
+            acronis_category = (alert.get('category') or '').lower()
+            atype_lower = atype.lower()
+
+            # Extracción del nombre de recurso (camelCase o snake_case)
+            rname = details_obj.get('resourceName') or details_obj.get('resource_name') or 'N/A'
+            resource_id = details_obj.get('resourceId') or details_obj.get('resource_id') or details_obj.get('context_id') or alert_id
+
+            # Extracción de tenant
+            tenant_obj = alert.get('tenant') or {}
+            tid = str(tenant_obj.get('id') or details_obj.get('tenant_id') or alert.get('tenant_id') or '')
+            tname = details_obj.get('tenant_name') or details_obj.get('customerName') or tenant_map.get(tid) or ''
+
+            # Enriquecer con datos de máquinas registradas si falta tenant o nombre
+            mach = machine_map.get(str(resource_id).lower()) or machine_map.get(str(rname).lower())
+            if mach:
+                if not tname:
+                    tname = mach.get('tenant_name', '')
+                if not tid:
+                    tid = str(mach.get('tenant_id', ''))
+                if rname == 'N/A':
+                    rname = mach.get('name', 'N/A')
+
+            raw_sev = (alert.get('severity') or 'warning').lower()
+            severity = 'critical' if raw_sev in ('critical', 'high', 'error') else 'warning'
+
+            # Categorización y formateo detallado
+            if atype == 'TotalProtectDeniedCategoryURLDetected' or 'url' in acronis_category or any(k in atype_lower for k in ('url', 'web', 'phishing')):
+                category = 'web_threat'
+                url = details_obj.get('url') or 'URL no especificada'
+                threat_cat = details_obj.get('threatCategories') or details_obj.get('category') or 'Sitio no seguro'
+                proc = details_obj.get('processFullPath', '').split('\\')[-1] or details_obj.get('processFullPath', '')
+                title = f"{rname} - URL Denegada: {url}"
+                desc = f"Acceso bloqueado a '{url}' | Categoría: {threat_cat}"
+                if proc:
+                    desc += f" | Proceso: {proc}"
+
+            elif atype == 'EDRIncidentDetected' or 'detection' in acronis_category or 'edr' in atype_lower:
+                trigger = details_obj.get('incidentTrigger') or details_obj.get('incidentId') or 'Incidente detectado'
+                inc_cat = details_obj.get('incidentCategories') or 'Actividad Sospechosa'
+                verdict = details_obj.get('verdict') or 'Alerta EDR'
+                if any(r in str(details_obj).lower() for r in ('ransomware', 'crypto')):
+                    category = 'ransomware'
+                    severity = 'critical'
+                else:
+                    category = 'malware'
+                    severity = 'critical'
+                title = f"{rname} - Incidente EDR: {verdict}"
+                desc = f"{verdict} ({trigger}) | Categoría: {inc_cat}"
+
+            elif 'ransomware' in atype_lower:
+                category = 'ransomware'
+                severity = 'critical'
+                desc = details_obj.get('description') or details_obj.get('reason') or 'Detección de comportamiento ransomware'
+                title = f"{rname} - Detección de Ransomware"
+
+            elif any(k in atype_lower for k in ('threat', 'malware', 'crypto', 'quarantine')):
+                category = 'malware'
+                severity = 'critical'
+                threat_name = details_obj.get('threat_name') or details_obj.get('threatName') or details_obj.get('reason') or atype
+                desc = details_obj.get('description') or f"Amenaza detectada: {threat_name}"
+                title = f"{rname} - Malware / Amenaza: {threat_name}"
+
+            elif any(k in atype_lower for k in ('vulnerab', 'patch')):
+                category = 'vulnerability'
+                severity = 'warning'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - Vulnerabilidad Detectada"
+
+            elif any(k in atype_lower for k in ('offline', 'agent', 'hardware')):
+                category = 'system'
+                severity = 'warning'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - {atype}"
+
+            elif 'protectionservicenotworking' in atype_lower:
+                category = 'system'
+                severity = 'critical'
+                desc = details_obj.get('description') or 'El servicio de protección no está funcionando en este endpoint'
+                title = f"{rname} - Servicio de Protección Detenido"
+
+            else:
+                # Omitir alertas de backups que ya están en el módulo de respaldos
+                if any(b in atype_lower for b in ('backup', 'activity')):
+                    continue
+                category = 'other'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - {atype}"
+
+            db.upsert_security_alert({
+                'alert_id': alert_id,
+                'type': atype,
+                'category': category,
+                'severity': severity,
+                'tenant_id': tid,
+                'tenant_name': tname,
+                'resource_id': str(resource_id),
+                'resource_name': rname,
+                'title': title,
+                'details': desc,
+                'raw_json': alert,
+                'status': 'active',
+                'last_seen': now_iso
+            })
+            updated += 1
+
+        # Resolver las nativas que ya no están activas en Acronis
+        db.resolve_security_alerts_not_in(active_native_ids, now_iso=now_iso)
+
+        # Sincronizar alertas internas por CyberFit Score de máquinas
+        try:
+            machines = db.get_all_machines()
+            for m in machines:
+                cf = m.get('cyberfit_score')
+                vid = m.get('vm_id')
+                if cf is not None and isinstance(cf, (int, float)):
+                    cf_id = f"CYBERFIT_{vid}"
+                    if cf < CYBERFIT_THRESHOLD:
+                        db.upsert_security_alert({
+                            'alert_id': cf_id,
+                            'type': 'cyberfit_low',
+                            'category': 'cyberfit',
+                            'severity': 'warning',
+                            'tenant_id': m.get('tenant_id'),
+                            'tenant_name': m.get('tenant_name'),
+                            'resource_id': vid,
+                            'resource_name': m.get('name'),
+                            'title': f"CyberFit Score Bajo ({cf}/{CYBERFIT_THRESHOLD})",
+                            'details': f"El equipo {m.get('name')} presenta un puntaje CyberFit de {cf}/{CYBERFIT_THRESHOLD}. Requiere atención en parches y configuración de protección.",
+                            'raw_json': {'score': cf, 'threshold': CYBERFIT_THRESHOLD},
+                            'status': 'active',
+                            'last_seen': now_iso
+                        })
+                        updated += 1
+                    else:
+                        db.resolve_security_alert(cf_id, now_iso=now_iso)
+        except Exception as e:
+            print(f"  [CYBERFIT ALERTS ERROR] {e}")
+
+        return updated
+
     # ── Normalización ──────────────────────────────────────────────────────
 
     @staticmethod
@@ -604,20 +816,28 @@ class AcronisMonitor:
         alerts = []
         now    = datetime.now(timezone.utc)
 
-        if vm['protection_status'] in ('critical', 'warning'):
-            alerts.append(f"CRITICAL: Estado de protección es {vm['protection_status'].upper()}")
+        # Regla 1: Estado de protección agregado
+        pstatus = (vm['protection_status'] or '').lower()
+        if pstatus == 'critical':
+            alerts.append("CRITICAL: Estado de protección es CRITICAL")
+        elif pstatus == 'warning':
+            alerts.append("WARNING: Estado de protección es WARNING")
 
-        last_backup = self.parse_iso(vm['last_backup_success'])
-        if last_backup:
-            if now - last_backup > timedelta(hours=25):
-                hours_ago = int((now - last_backup).total_seconds() / 3600)
-                alerts.append(f"WARNING: Último backup hace {hours_ago}h (>25h)")
-        else:
-            alerts.append("WARNING: No hay registros de backup exitoso")
+        # Regla 2: Respaldos (Solo si el equipo tiene política de backup asignada)
+        if backup_policy:
+            last_backup = self.parse_iso(vm['last_backup_success'])
+            if last_backup:
+                if now - last_backup > timedelta(hours=25):
+                    hours_ago = int((now - last_backup).total_seconds() / 3600)
+                    alerts.append(f"WARNING: Último backup hace {hours_ago}h (>25h)")
+            else:
+                alerts.append("WARNING: No hay registros de backup exitoso")
 
-        next_backup = self.parse_iso(vm['next_backup'])
-        if next_backup and now > next_backup:
-            alerts.append("WARNING: Backup programado está vencido")
+            next_backup = self.parse_iso(vm['next_backup'])
+            if next_backup and now > next_backup:
+                alerts.append("WARNING: Backup programado está vencido")
+        elif plan_name in ('Sin Plan', 'No plan', None, ''):
+            alerts.append("WARNING: Equipo sin plan de protección asignado")
 
         score = vm['cyberfit_score']
         if isinstance(score, (int, float)) and score < CYBERFIT_THRESHOLD:
@@ -712,7 +932,12 @@ class AcronisMonitor:
                 if updated_tenants:
                     print(f"[TENANTS] {updated_tenants} clientes con almacenamiento y cuotas actualizados")
 
-                # 6. Guardar también el JSON para compatibilidad con frontend legacy
+                # 8. Sincronizar alertas de seguridad y amenazas (Ransomware, Antimalware, CyberFit)
+                updated_sec = self.fetch_security_alerts()
+                if updated_sec:
+                    print(f"[SECURITY] {updated_sec} incidentes de seguridad y amenazas sincronizados")
+
+                # 9. Guardar también el JSON para compatibilidad con frontend legacy
                 all_machines = db.get_all_machines()
                 with open(MONITOR_JSON, 'w') as f:
                     json.dump(all_machines, f, indent=2)

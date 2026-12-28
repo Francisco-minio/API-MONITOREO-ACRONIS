@@ -156,6 +156,39 @@
             text-overflow: ellipsis;
         }
 
+        .plan-quick-pill {
+            padding: 4px 6px;
+            font-size: 10px;
+            font-weight: 600;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--muted);
+            cursor: pointer;
+            text-align: center;
+            transition: all .15s ease;
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .plan-quick-pill:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .plan-quick-pill.active {
+            background: rgba(59, 130, 246, 0.2);
+            border-color: rgba(59, 130, 246, 0.5);
+            color: #60a5fa;
+        }
+
+        .plan-quick-pill.active-warn {
+            background: rgba(245, 158, 11, 0.2);
+            border-color: rgba(245, 158, 11, 0.5);
+            color: #fbbf24;
+        }
+
         .vm-status-dot {
             width: 8px;
             height: 8px;
@@ -1385,9 +1418,222 @@
             font-weight: 700;
         }
 
+        /* Estilos de Seguridad & Amenazas */
+        @keyframes pulse-red-glow {
+            0%, 100% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); border-color: rgba(239, 68, 68, 0.6); }
+            50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.7); border-color: #ef4444; }
+        }
+        .pulse-ransomware {
+            animation: pulse-red-glow 2s infinite ease-in-out;
+        }
+        .badge-sec-cat {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
         .notif-duration {
             color: var(--muted);
             font-size: 10px;
+        }
+
+        /* ─── Multi-Canal Notificaciones & Reglas ─── */
+        .notify-section-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .notify-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .rules-category-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .rules-category-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text);
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 4px;
+        }
+
+        .rule-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            font-size: 12px;
+        }
+        .rule-item:last-child {
+            border-bottom: none;
+        }
+
+        .rule-item-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .rule-item-label {
+            font-weight: 600;
+            color: #f8fafc;
+        }
+
+        .rule-item-desc {
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        /* Destinos table */
+        .dest-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            margin-bottom: 24px;
+        }
+
+        .dest-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .dest-table th {
+            text-align: left;
+            padding: 12px 14px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            color: var(--muted);
+            background: rgba(15, 23, 42, 0.95);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .dest-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            vertical-align: middle;
+        }
+
+        .dest-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .dest-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .sev-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+            margin: 2px;
+            user-select: none;
+            transition: all 0.15s ease;
+        }
+
+        .sev-chip-crit { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .sev-chip-warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .sev-chip-resolved { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .sev-chip-success { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .sev-chip-info { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+
+        .sev-toggle-chip {
+            cursor: pointer;
+        }
+        .sev-toggle-chip.disabled {
+            opacity: 0.35;
+            filter: grayscale(1);
+            border-style: dashed;
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--muted);
+        }
+
+        /* Modal Dialog */
+        #dest-modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        #dest-modal-overlay.open {
+            display: flex;
+        }
+
+        #dest-modal {
+            background: #0b1329;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            width: 100%;
+            max-width: 680px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px 28px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        }
+
+        .filter-chip-box {
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            max-height: 160px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .filter-checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 4px 6px;
+            border-radius: 4px;
+            user-select: none;
+        }
+        .filter-checkbox-item:hover {
+            background: rgba(255, 255, 255, 0.05);
         }
     </style>
 </head>
@@ -1410,6 +1656,11 @@
             <div class="nav-item active" id="nav-dashboard" onclick="setView('dashboard')">
                 <i class="fas fa-th-large"></i> Dashboard
             </div>
+            <div class="nav-item" id="nav-security" onclick="setView('security')">
+                <i class="fas fa-shield-virus"></i> Seguridad & Amenazas
+                <span id="security-badge"
+                    style="margin-left:auto;background:var(--crit);color:#fff;border-radius:999px;font-size:9px;font-weight:700;padding:1px 6px;display:none;">0</span>
+            </div>
             <div class="nav-item" id="nav-storage" onclick="setView('storage')">
                 <i class="fas fa-database"></i> Almacenamiento & Cuotas
             </div>
@@ -1427,13 +1678,54 @@
             <div class="nav-item" id="nav-config" onclick="setView('config')">
                 <i class="fas fa-sliders"></i> Configuración
             </div>
+            <a href="/tv" target="_blank" class="nav-item" id="nav-tv-link" style="text-decoration:none;color:inherit;" title="Abrir Modo TV / Centro de Monitoreo en nueva ventana">
+                <i class="fas fa-tv" style="color:var(--accent);"></i> Centro TV (NOC)
+                <span style="margin-left:auto;background:rgba(56,189,248,0.15);color:var(--accent);border:1px solid rgba(56,189,248,0.3);border-radius:4px;font-size:9px;font-weight:700;padding:1px 5px;">TV</span>
+            </a>
         </div>
 
-        <div class="sidebar-section" id="sidebar-client-filter-wrap">
-            <div class="sidebar-section-title">Filtrar por Cliente</div>
-            <select id="sidebar-client-filter" class="filter-select" style="width:100%;" onchange="applyFilters()">
-                <option value="all">Todos los Clientes</option>
-            </select>
+        <div class="sidebar-section" id="sidebar-filters-wrap">
+            <div class="sidebar-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                <span><i class="fas fa-filter" style="margin-right:6px;font-size:10px;"></i>Filtros</span>
+                <button id="sidebar-clear-filters-btn" onclick="clearSidebarFilters()" title="Restablecer filtros"
+                    style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:10px;display:none;align-items:center;gap:4px;">
+                    <i class="fas fa-rotate-left"></i> Restablecer
+                </button>
+            </div>
+
+            <!-- Filtro Cliente -->
+            <div style="margin-bottom:12px;">
+                <div style="font-size:11px;color:var(--muted);margin-bottom:5px;display:flex;align-items:center;gap:6px;">
+                    <i class="fas fa-building" style="font-size:10px;"></i>
+                    <span>Cliente</span>
+                </div>
+                <select id="sidebar-client-filter" class="filter-select" style="width:100%;" onchange="onSidebarFilterChange('client')">
+                    <option value="all">Todos los Clientes</option>
+                </select>
+            </div>
+
+            <!-- Filtro Plan de Protección -->
+            <div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:5px;display:flex;align-items:center;justify-content:space-between;">
+                    <span style="display:flex;align-items:center;gap:6px;">
+                        <i class="fas fa-shield-halved" style="font-size:10px;"></i>
+                        <span>Plan de Protección</span>
+                    </span>
+                    <span id="sidebar-plan-stat-badge" style="font-size:9px;color:var(--accent);background:rgba(59,130,246,0.12);padding:1px 6px;border-radius:4px;font-weight:600;">0</span>
+                </div>
+                <select id="sidebar-plan-filter" class="filter-select" style="width:100%;" onchange="onSidebarFilterChange('plan')">
+                    <option value="all">Todos los Planes</option>
+                    <option value="__no_plan__">⚠️ Sin Plan de Protección</option>
+                    <option value="__has_plan__">🛡️ Con Plan asignado</option>
+                </select>
+
+                <!-- Quick pills -->
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:6px;">
+                    <button type="button" class="plan-quick-pill active" id="pill-plan-all" onclick="setQuickPlanFilter('all')">Todos</button>
+                    <button type="button" class="plan-quick-pill" id="pill-plan-noplan" onclick="setQuickPlanFilter('__no_plan__')">⚠️ Sin Plan</button>
+                    <button type="button" class="plan-quick-pill" id="pill-plan-hasplan" onclick="setQuickPlanFilter('__has_plan__')">🛡️ Con Plan</button>
+                </div>
+            </div>
         </div>
 
         <div class="sidebar-section" style="flex:1; overflow-y:auto;">
@@ -1486,7 +1778,7 @@
             <div class="filters-bar">
                 <div class="search-wrap">
                     <i class="fas fa-magnifying-glass"></i>
-                    <input id="search-input" type="text" class="search-input" placeholder="Buscar equipo..."
+                    <input id="search-input" type="text" class="search-input" placeholder="Buscar equipo, cliente o plan..."
                         oninput="applyFilters()">
                 </div>
                 <select id="status-filter" class="filter-select" onchange="applyFilters()">
@@ -1667,105 +1959,118 @@
                     </div>
                 </div>
 
-                <!-- ── SECCIÓN 2: Módulos de Envíos Independientes ── -->
-                <div style="margin-bottom:14px;">
-                    <h3 style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px;">
-                        <i class="fas fa-sliders" style="color:var(--accent);margin-right:8px;"></i>Módulos de Envío y
-                        Canales de Notificación
-                    </h3>
-                    <p style="font-size:11px;color:var(--muted);margin:0 0 14px 0;">
-                        Activa, desactiva y prueba de forma 100% independiente cada tipo de notificación.
-                    </p>
-                </div>
-
-                <div
-                    style="display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:16px;margin-bottom:24px;">
-
-                    <!-- Módulo A: Alertas de Monitoreo por Correo -->
-                    <div class="channel-card" id="card-alert-email" style="margin-bottom:0;">
-                        <div class="channel-header">
-                            <div class="channel-title">
-                                <div class="channel-icon em"><i class="fas fa-envelope-open-text"></i></div>
-                                <div>
-                                    <div style="font-size:15px;font-weight:700;">Alertas de Monitoreo (Email)</div>
-                                    <div style="font-size:11px;color:var(--muted);">Avisos inmediatos de respaldos
-                                        fallidos / críticos</div>
-                                </div>
-                            </div>
-                            <div class="channel-status">
-                                <span id="alerts-em-status-pill" class="status-pill sp-off">Desactivado</span>
-                                <label class="toggle-sw" style="width:40px;height:22px;">
-                                    <input type="checkbox" id="alerts-em-enabled" onchange="onAlertsEmToggle()">
-                                    <span class="toggle-slider"></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="form-row full" style="margin-top:10px;">
-                            <div class="form-group">
-                                <label class="form-label">Destinatarios de Alertas (NOC / Admins)</label>
-                                <input id="alerts-em-to" type="text" class="form-input"
-                                    placeholder="noc@empresa.com, admin@empresa.com">
-                                <span class="form-hint">Correos separados por coma que recibirán las alertas cuando un
-                                    respaldo falle.</span>
-                            </div>
-                        </div>
-
-                        <div class="channel-actions">
-                            <button class="btn btn-primary" onclick="saveAlertEmail()">
-                                <i class="fas fa-save"></i> Guardar Alertas
-                            </button>
-                            <button class="btn btn-ghost" id="alerts-em-test-btn" onclick="testAlertEmail()">
-                                <i class="fas fa-paper-plane"></i> Enviar Alerta de Prueba
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Módulo B: Telegram -->
-                    <div class="channel-card" id="card-telegram" style="margin-bottom:0;">
+                <!-- ── SECCIÓN 2: Configuración Global de Telegram & Resumen ── -->
+                <div class="notify-grid-2" style="margin-bottom:24px;">
+                    <!-- Card: Bot Global de Telegram -->
+                    <div class="channel-card" id="card-global-telegram" style="margin-bottom:0;">
                         <div class="channel-header">
                             <div class="channel-title">
                                 <div class="channel-icon tg"><i class="fab fa-telegram"></i></div>
                                 <div>
-                                    <div style="font-size:15px;font-weight:700;">Alertas por Telegram</div>
-                                    <div style="font-size:11px;color:var(--muted);">Bot de mensajería instantánea</div>
+                                    <div style="font-size:15px;font-weight:700;">Bot Global de Telegram</div>
+                                    <div style="font-size:11px;color:var(--muted);">Token por defecto para canales sin bot personalizado</div>
                                 </div>
                             </div>
                             <div class="channel-status">
-                                <span id="tg-status-pill" class="status-pill sp-off">Desactivado</span>
-                                <label class="toggle-sw" style="width:40px;height:22px;">
-                                    <input type="checkbox" id="tg-enabled" onchange="onTgToggle()">
-                                    <span class="toggle-slider"></span>
-                                </label>
+                                <span id="tg-status-pill" class="status-pill sp-off">Sin Token</span>
                             </div>
                         </div>
 
-                        <div class="form-row" style="margin-top:10px;">
-                            <div class="form-group" style="grid-column:1/-1;">
-                                <label class="form-label">Bot Token</label>
+                        <div class="form-row full" style="margin-top:12px;">
+                            <div class="form-group">
+                                <label class="form-label">Telegram Bot Token (Global)</label>
                                 <input id="tg-token" type="password" class="form-input"
                                     placeholder="1234567890:AAH...de @BotFather" autocomplete="off">
-                            </div>
-                        </div>
-                        <div class="form-row full">
-                            <div class="form-group">
-                                <label class="form-label">Chat IDs destinatarios</label>
-                                <input id="tg-chatids" type="text" class="form-input"
-                                    placeholder="-1001234567890, -987654321">
-                                <span class="form-hint">IDs separados por coma.</span>
+                                <span class="form-hint">Cada canal puede reutilizar este bot o definir su propio bot token dedicado.</span>
                             </div>
                         </div>
 
                         <div class="channel-actions">
-                            <button class="btn btn-primary" onclick="saveTelegram()">
-                                <i class="fas fa-save"></i> Guardar Telegram
-                            </button>
-                            <button class="btn btn-ghost" id="tg-test-btn" onclick="testChannel('telegram')">
-                                <i class="fas fa-paper-plane"></i> Enviar prueba
+                            <button class="btn btn-primary" onclick="saveTelegramBotGlobal()">
+                                <i class="fas fa-save"></i> Guardar Bot Global
                             </button>
                         </div>
                     </div>
 
+                    <!-- Card: Resumen de Despacho y Accesos Rápidos -->
+                    <div class="channel-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+                        <div>
+                            <div class="channel-header">
+                                <div class="channel-title">
+                                    <div class="channel-icon" style="background:rgba(99,102,241,0.15);color:#818cf8;">
+                                        <i class="fas fa-route"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-size:15px;font-weight:700;">Enrutamiento Inteligente</div>
+                                        <div style="font-size:11px;color:var(--muted);">Control granular por severidad, regla y cliente</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+                                <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center;">
+                                    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;">Canales Activos</div>
+                                    <div id="kpi-dest-active" style="font-size:22px;font-weight:800;color:var(--accent);margin-top:4px;">0</div>
+                                </div>
+                                <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center;">
+                                    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;">Reglas Habilitadas</div>
+                                    <div id="kpi-rules-active" style="font-size:22px;font-weight:800;color:#34d399;margin-top:4px;">0</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="channel-actions" style="margin-top:14px;">
+                            <button class="btn btn-primary" onclick="openDestinationModal()">
+                                <i class="fas fa-plus-circle"></i> Nuevo Canal / Destino
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── SECCIÓN 3: Canales y Destinatarios (Multi-Canal) ── -->
+                <div style="margin-bottom:24px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+                        <div>
+                            <h3 class="notify-section-title">
+                                <i class="fas fa-paper-plane" style="color:var(--accent);"></i>Canales y Destinatarios
+                            </h3>
+                            <p style="font-size:11px;color:var(--muted);margin:0;">
+                                Múltiples canales de Telegram (con o sin bot propio) y correos. Filtra por severidad, alertas específicas o clientes.
+                            </p>
+                        </div>
+                        <button class="btn btn-primary" onclick="openDestinationModal()" style="font-size:12px;padding:8px 14px;">
+                            <i class="fas fa-plus"></i> Agregar Canal
+                        </button>
+                    </div>
+
+                    <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+                        <div id="destinations-table-wrap" style="overflow-x:auto;">
+                            <p style="color:var(--muted);text-align:center;padding:30px;font-size:12px;">
+                                <i class="fas fa-spinner fa-spin"></i> Cargando canales...
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── SECCIÓN 4: Reglas Globales de Alertas ── -->
+                <div style="margin-bottom:24px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+                        <div>
+                            <h3 class="notify-section-title">
+                                <i class="fas fa-filter" style="color:var(--accent);"></i>Reglas Globales de Detección de Alertas
+                            </h3>
+                            <p style="font-size:11px;color:var(--muted);margin:0;">
+                                Activa o silencia a nivel global qué tipos de eventos activan alertas en el motor de monitoreo.
+                            </p>
+                        </div>
+                        <button class="btn btn-primary" onclick="saveAlertRules()" style="font-size:12px;padding:8px 14px;">
+                            <i class="fas fa-save"></i> Guardar Reglas Globales
+                        </button>
+                    </div>
+
+                    <div id="alert-rules-container" class="notify-grid-2">
+                        <p style="color:var(--muted);text-align:center;padding:20px;grid-column:1/-1;">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando catálogo de reglas...
+                        </p>
+                    </div>
                 </div>
 
                 <!-- ── Alertas Activas ────────────────────────────────── -->
@@ -2118,8 +2423,243 @@
                 </div>
             </div>
 
+            <!-- === Seguridad & Amenazas View === -->
+            <div id="view-security" style="display:none;">
+                <!-- Header con botones de acción -->
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+                    <div>
+                        <h2 style="font-size:18px;font-weight:700;">
+                            <i class="fas fa-shield-virus" style="color:#ef4444;margin-right:8px;"></i>Centro de Seguridad & Amenazas
+                        </h2>
+                        <p style="font-size:12px;color:var(--muted);margin-top:2px;">
+                            Monitoreo centralizado de Ransomware, Antimalware, Filtrado Web, CyberFit Score y vulnerabilidades críticas de Acronis.
+                        </p>
+                    </div>
+                    <div style="display:flex;gap:10px;align-items:center;">
+                        <span id="security-last-sync"
+                            style="font-size:11px;color:var(--muted);background:rgba(255,255,255,0.05);padding:6px 10px;border-radius:6px;border:1px solid var(--border);">
+                            <i class="fas fa-clock" style="margin-right:4px;"></i> Sin sincronizar
+                        </span>
+                        <button class="btn btn-ghost" onclick="toggleSecurityConfigCard()" style="font-size:12px;">
+                            <i class="fas fa-sliders"></i> Opciones de Notificación
+                        </button>
+                        <button class="btn btn-primary" id="btn-sync-security" onclick="syncSecurityData()">
+                            <i class="fas fa-rotate"></i> Sincronizar Alertas
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Opcional de Configuración de Canales (Telegram / Correo) para Seguridad -->
+                <div id="security-config-panel" class="channel-card" style="display:none;margin-bottom:24px;border-color:rgba(239,68,68,0.4);background:linear-gradient(180deg, rgba(239,68,68,0.06) 0%, rgba(15,23,42,0.95) 100%);">
+                    <div class="channel-header" style="margin-bottom:16px;">
+                        <div class="channel-title">
+                            <div class="channel-icon" style="background:rgba(239,68,68,0.15);color:#ef4444;">
+                                <i class="fas fa-bell"></i>
+                            </div>
+                            <div>
+                                <div style="font-size:15px;font-weight:700;">Canales de Notificación para Incidentes de Seguridad</div>
+                                <div style="font-size:11px;color:var(--muted);">Decide de forma independiente si deseas recibir estas alertas por Telegram, Correo Electrónico o ambos</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;">
+                        <!-- Canal Telegram -->
+                        <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;align-items:center;justify-content:space-between;">
+                            <div>
+                                <div style="font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;">
+                                    <i class="fab fa-telegram" style="color:#38bdf8;"></i> Notificar por Telegram
+                                </div>
+                                <div style="font-size:11px;color:var(--muted);margin-top:2px;">Envía avisos de seguridad a tus chats o canales activos</div>
+                            </div>
+                            <label class="toggle-sw" style="width:38px;height:20px;">
+                                <input type="checkbox" id="sec-toggle-telegram" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <!-- Canal Email -->
+                        <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;align-items:center;justify-content:space-between;">
+                            <div>
+                                <div style="font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;">
+                                    <i class="fas fa-envelope" style="color:#a78bfa;"></i> Notificar por Correo Electrónico
+                                </div>
+                                <div style="font-size:11px;color:var(--muted);margin-top:2px;">Envía correos HTML detallados con diagnóstico del incidente</div>
+                            </div>
+                            <label class="toggle-sw" style="width:38px;height:20px;">
+                                <input type="checkbox" id="sec-toggle-email" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Sub-opciones por categoría de amenaza -->
+                    <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:16px;">
+                        <div style="font-size:12px;font-weight:700;margin-bottom:10px;color:var(--text);text-transform:uppercase;letter-spacing:0.5px;">Categorías de Seguridad con Envío Activo</div>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;">
+                            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="sec-toggle-ransomware" checked>
+                                <span>🚨 Ransomware Inmediato (Prioridad Máxima)</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="sec-toggle-malware" checked>
+                                <span>🛡️ Malware y Troyanos</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="sec-toggle-web" checked>
+                                <span>🌐 URLs y Filtrado Web</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="sec-toggle-cyberfit" checked>
+                                <span>📉 CyberFit Score Bajo (&lt; 600)</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="sec-toggle-vuln">
+                                <span>⚠️ Vulnerabilidades y Parches</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="display:flex;justify-content:flex-end;gap:10px;">
+                        <button class="btn btn-ghost" onclick="toggleSecurityConfigCard()">Cerrar</button>
+                        <button class="btn btn-primary" onclick="saveSecurityConfig()">
+                            <i class="fas fa-save"></i> Guardar Preferencias de Seguridad
+                        </button>
+                    </div>
+                </div>
+
+                <!-- KPIs Superiores de Seguridad -->
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:14px;margin-bottom:24px;">
+                    <!-- Ransomware Card -->
+                    <div id="card-stat-ransomware" class="stat-card" style="background:var(--card);border:1px solid rgba(239,68,68,0.3);border-radius:12px;padding:16px;position:relative;overflow:hidden;">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                            <div style="font-size:11px;color:#ef4444;text-transform:uppercase;font-weight:700;letter-spacing:.5px;">
+                                <i class="fas fa-biohazard"></i> Ransomware Detectado
+                            </div>
+                            <span id="kpi-ransomware-badge" class="badge" style="background:rgba(239,68,68,0.2);color:#ef4444;border:1px solid #ef4444;font-size:10px;display:none;">CRÍTICO</span>
+                        </div>
+                        <div id="kpi-ransomware-count" style="font-size:26px;font-weight:800;color:#ef4444;margin-top:6px;">0</div>
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Detecciones Active Protection</div>
+                    </div>
+
+                    <!-- Malware / Amenazas Card -->
+                    <div class="stat-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;">
+                        <div style="font-size:11px;color:#f97316;text-transform:uppercase;font-weight:700;letter-spacing:.5px;">
+                            <i class="fas fa-virus"></i> Amenazas Antimalware
+                        </div>
+                        <div id="kpi-malware-count" style="font-size:26px;font-weight:800;color:#f97316;margin-top:6px;">0</div>
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Virus, troyanos y spyware</div>
+                    </div>
+
+                    <!-- Web / URLs Card -->
+                    <div class="stat-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;">
+                        <div style="font-size:11px;color:#a855f7;text-transform:uppercase;font-weight:700;letter-spacing:.5px;">
+                            <i class="fas fa-globe"></i> Amenazas Web & URLs
+                        </div>
+                        <div id="kpi-web-count" style="font-size:26px;font-weight:800;color:#a855f7;margin-top:6px;">0</div>
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Phishing y sitios maliciosos</div>
+                    </div>
+
+                    <!-- CyberFit Score Card -->
+                    <div class="stat-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;">
+                        <div style="font-size:11px;color:#eab308;text-transform:uppercase;font-weight:700;letter-spacing:.5px;">
+                            <i class="fas fa-triangle-exclamation"></i> CyberFit Vulnerable
+                        </div>
+                        <div id="kpi-cyberfit-count" style="font-size:26px;font-weight:800;color:#eab308;margin-top:6px;">0</div>
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Puntuación inferior a 600 pts</div>
+                    </div>
+
+                    <!-- Total Activas Card -->
+                    <div class="stat-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;">
+                        <div style="font-size:11px;color:#38bdf8;text-transform:uppercase;font-weight:700;letter-spacing:.5px;">
+                            <i class="fas fa-shield-halved"></i> Total Incidentes Activos
+                        </div>
+                        <div id="kpi-total-sec-active" style="font-size:26px;font-weight:800;color:#38bdf8;margin-top:6px;">0</div>
+                        <div id="kpi-sec-resolved" style="font-size:11px;color:var(--muted);margin-top:4px;">0 resueltos en 24h</div>
+                    </div>
+                </div>
+
+                <!-- Barra de Búsqueda y Filtros de Seguridad -->
+                <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+                    <div style="flex:1;min-width:240px;position:relative;">
+                        <i class="fas fa-search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:12px;"></i>
+                        <input type="text" id="sec-filter-search" class="form-input" placeholder="Buscar por equipo, cliente o amenaza..." oninput="applySecurityFilters()" style="padding-left:32px;">
+                    </div>
+                    <select id="sec-filter-category" class="filter-select" onchange="applySecurityFilters()">
+                        <option value="all">Todas las Categorías</option>
+                        <option value="ransomware">🚨 Ransomware</option>
+                        <option value="malware">🛡️ Malware / Amenazas</option>
+                        <option value="web_threat">🌐 Amenazas Web</option>
+                        <option value="cyberfit">📉 CyberFit Score</option>
+                        <option value="vulnerability">⚠️ Vulnerabilidades</option>
+                        <option value="system">🖥️ Agente / Sistema</option>
+                    </select>
+                    <select id="sec-filter-severity" class="filter-select" onchange="applySecurityFilters()">
+                        <option value="all">Todas las Severidades</option>
+                        <option value="critical">🔴 Crítico</option>
+                        <option value="warning">🟡 Advertencia</option>
+                        <option value="info">ℹ️ Info</option>
+                    </select>
+                    <select id="sec-filter-status" class="filter-select" onchange="applySecurityFilters()">
+                        <option value="active">Activas y Atendidas</option>
+                        <option value="resolved">Resueltas</option>
+                        <option value="all">Todo el Historial</option>
+                    </select>
+                    <select id="sec-filter-tenant" class="filter-select" onchange="applySecurityFilters()">
+                        <option value="all">Todos los Clientes</option>
+                    </select>
+                </div>
+
+                <!-- Tabla de Incidentes de Seguridad -->
+                <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+                    <div style="overflow-x:auto;">
+                        <table class="notif-table" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th style="width:130px;">Fecha / Detección</th>
+                                    <th>Equipo / Recurso</th>
+                                    <th>Cliente (Tenant)</th>
+                                    <th>Categoría / Tipo</th>
+                                    <th style="text-align:center;width:90px;">Severidad</th>
+                                    <th>Detalles de la Amenaza</th>
+                                    <th style="text-align:center;width:100px;">Estado</th>
+                                    <th style="text-align:right;width:140px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="security-table-body">
+                                <tr>
+                                    <td colspan="8" style="text-align:center;padding:40px 20px;color:var(--muted);">
+                                        <i class="fas fa-spinner fa-spin" style="font-size:24px;margin-bottom:10px;"></i>
+                                        <p>Cargando incidentes de seguridad...</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
+
+    <!-- ═══════════════════ MODAL: DETALLES DE INCIDENTE DE SEGURIDAD ═══════════════════ -->
+    <div id="sec-modal-overlay" class="modal-overlay" onclick="closeSecModal(event)" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);z-index:2000;align-items:center;justify-content:center;">
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;max-width:680px;width:92%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 40px rgba(0,0,0,0.5);">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--border);">
+                <div>
+                    <div id="sec-modal-title" style="font-size:16px;font-weight:700;">Detalles del Incidente de Seguridad</div>
+                    <div id="sec-modal-subtitle" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+                </div>
+                <button class="modal-close" onclick="closeSecModalBtn()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;"><i class="fas fa-xmark"></i></button>
+            </div>
+            <div id="sec-modal-body" style="padding:20px 24px;overflow-y:auto;font-size:13px;line-height:1.5;"></div>
+            <div style="padding:14px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;">
+                <button class="btn btn-ghost" onclick="closeSecModalBtn()">Cerrar</button>
+                <button id="sec-modal-ack-btn" class="btn btn-primary" onclick="ackCurrentSecAlert()">
+                    <i class="fas fa-check"></i> Marcar Atendida
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- ═══════════════════ MODAL: HISTORIAL VM ═══════════════════ -->
     <div id="modal-overlay" onclick="closeModal(event)">
@@ -2145,6 +2685,140 @@
             </div>
             <div id="activity-modal-body">
                 <!-- Dynamic content injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════ MODAL: CANAL / DESTINO DE NOTIFICACIÓN ═══════════════════ -->
+    <div id="dest-modal-overlay" onclick="closeDestinationModal(event)">
+        <div id="dest-modal">
+            <div class="dest-modal-header">
+                <div>
+                    <h3 id="dest-modal-title" style="margin:0;font-size:17px;font-weight:700;">Nuevo Canal de Notificación</h3>
+                    <p style="margin:2px 0 0;font-size:11px;color:var(--muted);">Personaliza destinatarios, bot tokens y filtros de entrega</p>
+                </div>
+                <button class="act-modal-close" onclick="closeDestinationModalBtn()" title="Cerrar"><i class="fas fa-xmark"></i></button>
+            </div>
+            <div class="dest-modal-body">
+                <input type="hidden" id="dest-form-id" value="">
+                
+                <div class="form-row" style="display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px;">
+                    <div class="form-group">
+                        <label class="form-label">Nombre del Canal *</label>
+                        <input id="dest-form-name" type="text" class="form-input" placeholder="ej. NOC Telegram Guardia, Alertas Críticas Cliente X" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Tipo de Canal *</label>
+                        <select id="dest-form-channel-type" class="form-input" onchange="onDestChannelTypeChange()">
+                            <option value="telegram">Telegram</option>
+                            <option value="email">Email</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Telegram Fields -->
+                <div id="dest-tg-fields" style="display:block;">
+                    <div class="form-row full" style="margin-bottom:12px;">
+                        <div class="form-group">
+                            <label class="form-label">Chat ID(s) de Telegram *</label>
+                            <input id="dest-form-chat-ids" type="text" class="form-input" placeholder="-1001234567890, -987654321">
+                            <span class="form-hint">Uno o varios Chat IDs separados por coma (grupos, canales o usuarios).</span>
+                        </div>
+                    </div>
+                    <div class="form-row full" style="margin-bottom:12px;">
+                        <div class="form-group">
+                            <label class="form-label">Bot Token Dedicado (Opcional)</label>
+                            <input id="dest-form-bot-token" type="password" class="form-input" placeholder="Dejar vacío para usar el Bot Global">
+                            <span class="form-hint">Si este canal debe usar un bot distinto al general, escribe su token aquí.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Email Fields -->
+                <div id="dest-email-fields" style="display:none;">
+                    <div class="form-row full" style="margin-bottom:12px;">
+                        <div class="form-group">
+                            <label class="form-label">Correos Electrónicos Destinatarios *</label>
+                            <input id="dest-form-to-emails" type="text" class="form-input" placeholder="noc@empresa.com, admin@empresa.com">
+                            <span class="form-hint">Correos separados por coma. Utiliza el servidor SMTP central configurado arriba.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Severities Filter -->
+                <div style="margin-bottom:14px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;">
+                    <label class="form-label" style="margin-bottom:8px;">Severidades Permitidas en este Canal *</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;" id="dest-form-severities">
+                        <label class="sev-toggle-chip crit">
+                            <input type="checkbox" value="critical" checked> 🔴 Crítico
+                        </label>
+                        <label class="sev-toggle-chip warn">
+                            <input type="checkbox" value="warning" checked> 🟡 Advertencia
+                        </label>
+                        <label class="sev-toggle-chip ok">
+                            <input type="checkbox" value="resolved" checked> 🟢 Resuelto
+                        </label>
+                        <label class="sev-toggle-chip ok">
+                            <input type="checkbox" value="success"> 🔵 Respaldo Exitoso
+                        </label>
+                        <label class="sev-toggle-chip info">
+                            <input type="checkbox" value="info"> ℹ️ Informativo
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Alert Types Filter -->
+                <div style="margin-bottom:14px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <label class="form-label" style="margin-bottom:0;">Filtro por Tipo de Alerta</label>
+                        <div style="font-size:11px;">
+                            <label style="cursor:pointer;margin-right:12px;">
+                                <input type="radio" name="dest-alert-mode" value="all" checked onchange="onDestAlertModeChange()"> Todas
+                            </label>
+                            <label style="cursor:pointer;">
+                                <input type="radio" name="dest-alert-mode" value="custom" onchange="onDestAlertModeChange()"> Personalizado
+                            </label>
+                        </div>
+                    </div>
+                    <div id="dest-alert-types-box" class="filter-chip-box" style="display:none;">
+                        <!-- Checkboxes inyectados dinámicamente según catálogo -->
+                    </div>
+                </div>
+
+                <!-- Tenants Filter -->
+                <div style="margin-bottom:14px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <label class="form-label" style="margin-bottom:0;">Filtro por Cliente / Organización</label>
+                        <div style="font-size:11px;">
+                            <label style="cursor:pointer;margin-right:12px;">
+                                <input type="radio" name="dest-tenant-mode" value="all" checked onchange="onDestTenantModeChange()"> Todos los clientes
+                            </label>
+                            <label style="cursor:pointer;">
+                                <input type="radio" name="dest-tenant-mode" value="custom" onchange="onDestTenantModeChange()"> Clientes seleccionados
+                            </label>
+                        </div>
+                    </div>
+                    <div id="dest-tenants-box" class="filter-chip-box" style="display:none;">
+                        <!-- Checkboxes inyectados dinámicamente según tenants disponibles -->
+                    </div>
+                </div>
+
+                <div class="form-group" style="display:flex;align-items:center;gap:10px;margin-bottom:0;">
+                    <label class="toggle-sw" style="width:38px;height:20px;">
+                        <input type="checkbox" id="dest-form-enabled" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <label for="dest-form-enabled" style="font-size:12px;cursor:pointer;user-select:none;">
+                        Canal habilitado para recibir notificaciones
+                    </label>
+                </div>
+            </div>
+
+            <div class="dest-modal-footer">
+                <button class="btn btn-ghost" onclick="closeDestinationModalBtn()">Cancelar</button>
+                <button class="btn btn-primary" onclick="saveDestinationForm()">
+                    <i class="fas fa-save"></i> Guardar Canal
+                </button>
             </div>
         </div>
     </div>
@@ -2221,6 +2895,7 @@
                 allMachines = machines;
 
                 populateClientFilter(tenants);
+                populatePlanFilter(machines);
                 populateSidebarToggles(machines);
                 populateHistVmFilter(machines);
                 applyFilters();
@@ -2238,20 +2913,160 @@
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // Filters
+        // Filters & Plan Helpers
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function isMachineWithoutPlan(m) {
+            if (!m) return true;
+            const plan = (m.protection_plan || '').trim().toLowerCase();
+            return !plan || ['sin plan', 'no plan', 'none', '-', 'n/a', 'null', 'undefined', 'unprotected'].includes(plan);
+        }
+
+        function onSidebarFilterChange(changed) {
+            if (changed === 'client') {
+                populatePlanFilter(allMachines);
+            }
+            const planVal = document.getElementById('sidebar-plan-filter')?.value || 'all';
+            syncPlanQuickPills(planVal);
+            applyFilters();
+        }
+
+        function setQuickPlanFilter(planVal) {
+            const sel = document.getElementById('sidebar-plan-filter');
+            if (!sel) return;
+
+            let exists = Array.from(sel.options).some(o => o.value === planVal);
+            if (!exists && planVal && planVal !== '__no_plan__' && planVal !== '__has_plan__' && planVal !== 'all') {
+                const opt = document.createElement('option');
+                opt.value = planVal;
+                opt.textContent = planVal;
+                sel.appendChild(opt);
+            }
+            sel.value = planVal;
+            syncPlanQuickPills(planVal);
+            applyFilters();
+
+            const planLabel = planVal === '__no_plan__' ? 'Sin plan de protección' : (planVal === '__has_plan__' ? 'Máquinas con plan' : (planVal === 'all' ? 'Todos los planes' : `Plan: ${planVal}`));
+            toast(`Filtro: ${planLabel}`, 'fa-shield-halved', planVal === '__no_plan__' ? '#f59e0b' : '#60a5fa');
+        }
+
+        function syncPlanQuickPills(activeVal) {
+            const pillAll = document.getElementById('pill-plan-all');
+            const pillNoPlan = document.getElementById('pill-plan-noplan');
+            const pillHasPlan = document.getElementById('pill-plan-hasplan');
+            if (!pillAll || !pillNoPlan || !pillHasPlan) return;
+
+            pillAll.className = 'plan-quick-pill' + (activeVal === 'all' ? ' active' : '');
+            pillNoPlan.className = 'plan-quick-pill' + (activeVal === '__no_plan__' ? ' active-warn' : '');
+            pillHasPlan.className = 'plan-quick-pill' + (activeVal === '__has_plan__' ? ' active' : '');
+        }
+
+        function clearSidebarFilters() {
+            const clientSel = document.getElementById('sidebar-client-filter');
+            const planSel = document.getElementById('sidebar-plan-filter');
+            if (clientSel) clientSel.value = 'all';
+            if (planSel) planSel.value = 'all';
+            syncPlanQuickPills('all');
+            populatePlanFilter(allMachines);
+            applyFilters();
+            toast('Filtros restablecidos', 'fa-rotate-left', '#a78bfa');
+        }
+
+        function populatePlanFilter(machines) {
+            const sel = document.getElementById('sidebar-plan-filter');
+            if (!sel) return;
+            const cur = sel.value;
+            const tenant = document.getElementById('sidebar-client-filter')?.value || 'all';
+
+            const pool = tenant === 'all'
+                ? (machines || allMachines)
+                : (machines || allMachines).filter(m => m.tenant_id === tenant);
+
+            let noPlanCount = 0;
+            let hasPlanCount = 0;
+            const planCounts = {};
+
+            pool.forEach(m => {
+                if (isMachineWithoutPlan(m)) {
+                    noPlanCount++;
+                } else {
+                    hasPlanCount++;
+                    const rawPlan = (m.protection_plan || '').trim();
+                    planCounts[rawPlan] = (planCounts[rawPlan] || 0) + 1;
+                }
+            });
+
+            // Update badge in sidebar header
+            const badge = document.getElementById('sidebar-plan-stat-badge');
+            if (badge) {
+                if (noPlanCount > 0) {
+                    badge.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${noPlanCount} sin plan`;
+                    badge.style.color = 'var(--warn)';
+                    badge.style.background = 'rgba(245, 158, 11, 0.15)';
+                } else {
+                    badge.innerHTML = `<i class="fas fa-shield"></i> ${hasPlanCount} OK`;
+                    badge.style.color = 'var(--ok)';
+                    badge.style.background = 'rgba(16, 185, 129, 0.15)';
+                }
+            }
+
+            sel.innerHTML = `
+                <option value="all">Todos los Planes (${pool.length})</option>
+                <option value="__no_plan__">⚠️ Sin Plan de Protección (${noPlanCount})</option>
+                <option value="__has_plan__">🛡️ Con Plan asignado (${hasPlanCount})</option>
+            `;
+
+            const sortedPlans = Object.keys(planCounts).sort((a, b) => a.localeCompare(b));
+            if (sortedPlans.length > 0) {
+                const grp = document.createElement('optgroup');
+                grp.label = "Planes Específicos";
+                sortedPlans.forEach(name => {
+                    const o = document.createElement('option');
+                    o.value = name;
+                    o.textContent = `${name} (${planCounts[name]})`;
+                    grp.appendChild(o);
+                });
+                sel.appendChild(grp);
+            }
+
+            const validValues = Array.from(sel.options).map(o => o.value);
+            sel.value = validValues.includes(cur) ? cur : 'all';
+            syncPlanQuickPills(sel.value);
+        }
+
         function applyFilters() {
-            const tenant = document.getElementById('sidebar-client-filter').value;
-            const status = document.getElementById('status-filter').value;
-            const search = document.getElementById('search-input').value.toLowerCase().trim();
+            const tenant = document.getElementById('sidebar-client-filter')?.value || 'all';
+            const plan = document.getElementById('sidebar-plan-filter')?.value || 'all';
+            const status = document.getElementById('status-filter')?.value || 'all';
+            const search = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
+
+            // Clear button visibility
+            const clearBtn = document.getElementById('sidebar-clear-filters-btn');
+            if (clearBtn) {
+                clearBtn.style.display = (tenant !== 'all' || plan !== 'all') ? 'inline-flex' : 'none';
+            }
 
             let filtered = allMachines.filter(m => {
-                // Solo visibles (si viene de API ya está filtrado, si es legacy mostramos todos)
+                // Solo visibles
                 const visible = m.visible !== undefined ? m.visible : 1;
                 if (!visible) return false;
                 if (tenant !== 'all' && m.tenant_id !== tenant) return false;
+
+                // Filtro por Plan de Protección
+                if (plan === '__no_plan__') {
+                    if (!isMachineWithoutPlan(m)) return false;
+                } else if (plan === '__has_plan__') {
+                    if (isMachineWithoutPlan(m)) return false;
+                } else if (plan !== 'all') {
+                    const rawPlan = (m.protection_plan || '').trim().toLowerCase();
+                    if (rawPlan !== plan.toLowerCase()) return false;
+                }
+
                 if (status !== 'all' && statusClass(m.protection_status) !== status) return false;
-                if (search && !m.name?.toLowerCase().includes(search) && !m.tenant_name?.toLowerCase().includes(search)) return false;
+                if (search &&
+                    !m.name?.toLowerCase().includes(search) &&
+                    !m.tenant_name?.toLowerCase().includes(search) &&
+                    !(m.protection_plan || '').toLowerCase().includes(search)) return false;
+
                 return true;
             });
 
@@ -2264,6 +3079,7 @@
 
             renderGrid(filtered);
             updateStats(filtered);
+            populateSidebarToggles(allMachines);
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -2271,6 +3087,7 @@
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function populateClientFilter(tenants) {
             const sel = document.getElementById('sidebar-client-filter');
+            if (!sel) return;
             const cur = sel.value;
             sel.innerHTML = '<option value="all">Todos los Clientes</option>';
             Object.entries(tenants)
@@ -2285,13 +3102,40 @@
 
         function populateSidebarToggles(machines) {
             const list = document.getElementById('vm-toggle-list');
-            const visible = machines.filter(m => m.visible !== 0);
-            document.getElementById('vm-count-badge').textContent =
-                `${visible.length}/${machines.length}`;
+            if (!list) return;
+
+            const base = machines || allMachines;
+            const tenant = document.getElementById('sidebar-client-filter')?.value || 'all';
+            const plan = document.getElementById('sidebar-plan-filter')?.value || 'all';
+
+            // Filtrar las máquinas para el listado del sidebar según cliente y plan activo
+            const filtered = base.filter(m => {
+                if (tenant !== 'all' && m.tenant_id !== tenant) return false;
+                if (plan === '__no_plan__') {
+                    if (!isMachineWithoutPlan(m)) return false;
+                } else if (plan === '__has_plan__') {
+                    if (isMachineWithoutPlan(m)) return false;
+                } else if (plan !== 'all') {
+                    const rawPlan = (m.protection_plan || '').trim().toLowerCase();
+                    if (rawPlan !== plan.toLowerCase()) return false;
+                }
+                return true;
+            });
+
+            const visible = filtered.filter(m => m.visible !== 0);
+            const countBadge = document.getElementById('vm-count-badge');
+            if (countBadge) {
+                countBadge.textContent = `${visible.length}/${filtered.length}`;
+            }
 
             list.innerHTML = '';
+            if (!filtered.length) {
+                list.innerHTML = '<div style="font-size:11px;color:var(--muted);padding:14px 8px;text-align:center;">Sin equipos para los filtros activos</div>';
+                return;
+            }
+
             // Ordenar por tenant luego por nombre
-            const sorted = [...machines].sort((a, b) => {
+            const sorted = [...filtered].sort((a, b) => {
                 const tc = (a.tenant_name || '').localeCompare(b.tenant_name || '');
                 return tc !== 0 ? tc : (a.name || '').localeCompare(b.name || '');
             });
@@ -2307,12 +3151,18 @@
                 }
 
                 const sc = statusClass(m.protection_status);
+                const hasNoPlan = isMachineWithoutPlan(m);
+                const planDisplay = hasNoPlan
+                    ? '<span style="color:var(--warn);"><i class="fas fa-triangle-exclamation" style="font-size:8px;margin-right:2px;"></i>Sin plan</span>'
+                    : `<span title="${m.protection_plan}">${m.protection_plan}</span>`;
+
                 const el = document.createElement('div');
                 el.className = 'vm-toggle-item';
                 el.innerHTML = `
             <div class="vm-status-dot dot-${sc}"></div>
             <div class="vm-toggle-label">
                 <div class="vm-toggle-name" title="${m.name}">${m.name}</div>
+                <div class="vm-toggle-tenant">${planDisplay}</div>
             </div>
             <div style="display:flex; gap:6px;">
                 <label class="toggle-sw" title="${m.notify_telegram ? 'Desactivar Alertas Telegram' : 'Activar Alertas Telegram'}">
@@ -2466,9 +3316,14 @@
                         <div class="cyberfit-fill" style="width:${pct}%;background:${scoreColor};"></div>
                     </div>
                 </div>
-                <div class="metric-block">
-                    <div class="metric-label">Plan de Protección</div>
-                    <div class="metric-value" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${vm.protection_plan}">${vm.protection_plan || 'Sin plan'}</div>
+                <div class="metric-block" style="cursor:pointer;" onclick="event.stopPropagation(); setQuickPlanFilter(this.querySelector('.metric-value').getAttribute('data-plan'));" title="${isMachineWithoutPlan(vm) ? 'Click para filtrar máquinas sin plan' : 'Click para filtrar por este plan'}">
+                    <div class="metric-label" style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>Plan de Protección</span>
+                        <i class="fas fa-filter" style="font-size:8px;color:var(--muted);"></i>
+                    </div>
+                    <div class="metric-value" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${isMachineWithoutPlan(vm) ? 'color:var(--warn);font-weight:600;' : ''}" data-plan="${isMachineWithoutPlan(vm) ? '__no_plan__' : (vm.protection_plan || '')}" title="${vm.protection_plan || 'Sin plan'}">
+                        ${isMachineWithoutPlan(vm) ? '<i class="fas fa-triangle-exclamation" style="font-size:9px;margin-right:3px;"></i>Sin plan' : (vm.protection_plan || 'Sin plan')}
+                    </div>
                 </div>
                 <div class="metric-block">
                     <div class="metric-label">Versión Agente</div>
@@ -2556,22 +3411,30 @@
             try {
                 let url = activityId ? `/api/activity/${encodeURIComponent(activityId)}/details` : `/api/machines/${encodeURIComponent(vmId)}/latest-activity`;
                 const r = await fetch(url);
-                const j = await r.json();
-                if (j.ok && j.data) {
+                const ct = r.headers.get('content-type') || '';
+                let j = null;
+                if (ct.includes('application/json')) {
+                    j = await r.json();
+                } else {
+                    const text = await r.text();
+                    throw new Error(`Respuesta del servidor (${r.status}): ${text.substring(0, 100)}`);
+                }
+
+                if (j && j.ok && j.data) {
                     renderActivityModal(j.data);
                 } else {
                     body.innerHTML = `
                 <div style="text-align:center;padding:40px 20px;color:#ef4444;">
                     <i class="fas fa-triangle-exclamation" style="font-size:28px;margin-bottom:12px;"></i>
                     <p style="font-size:14px;margin-bottom:4px;">No se encontraron detalles para esta actividad.</p>
-                    <span style="font-size:11px;color:#94a3b8;">${j.error || ''}</span>
+                    <span style="font-size:11px;color:#94a3b8;">${(j && j.error) ? j.error : 'Sin actividad registrada'}</span>
                 </div>`;
                 }
             } catch (err) {
                 body.innerHTML = `
             <div style="text-align:center;padding:40px 20px;color:#ef4444;">
                 <i class="fas fa-triangle-exclamation" style="font-size:28px;margin-bottom:12px;"></i>
-                <p style="font-size:14px;">Error de conexión al obtener actividad: ${err.message}</p>
+                <p style="font-size:14px;">Error al obtener actividad: ${err.message}</p>
             </div>`;
             }
         }
@@ -2823,11 +3686,488 @@
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // Módulo de Seguridad & Amenazas (Ransomware, Malware, CyberFit)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        let allSecurityAlerts = [];
+        let currentSecAlertDetails = null;
+
+        async function loadSecurityView() {
+            try {
+                const tbody = document.getElementById('security-table-body');
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px 20px;color:var(--muted);"><i class="fas fa-spinner fa-spin" style="font-size:24px;margin-bottom:10px;"></i><p>Consultando incidentes de seguridad...</p></td></tr>`;
+                }
+
+                const r = await fetch('/api/security/alerts?limit=250');
+                const j = await r.json();
+                if (j.ok) {
+                    allSecurityAlerts = j.data || [];
+                    const summary = j.summary || {};
+                    updateSecurityKPIs(summary);
+                    populateSecurityTenantFilter(allSecurityAlerts);
+                    applySecurityFilters();
+                } else {
+                    toast(`Error cargando seguridad: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+
+                // Cargar config de canales de seguridad
+                await loadSecurityConfig();
+
+                // Actualizar timestamp
+                const syncEl = document.getElementById('security-last-sync');
+                if (syncEl) {
+                    const now = new Date();
+                    syncEl.innerHTML = `<i class="fas fa-clock" style="margin-right:4px;"></i> Actualizado ${now.toLocaleTimeString()}`;
+                }
+            } catch (e) {
+                console.error('Error cargando módulo de seguridad:', e);
+                toast(`Error de red al consultar seguridad: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        function updateSecurityKPIs(summary) {
+            const rwCount = summary.ransomware_count || 0;
+            const mwCount = summary.malware_count || 0;
+            const webCount = summary.web_threats_count || 0;
+            const cfCount = summary.cyberfit_low_count || 0;
+            const totalActive = summary.total_active || 0;
+            const res24h = summary.resolved_24h || 0;
+
+            const rwEl = document.getElementById('kpi-ransomware-count');
+            if (rwEl) rwEl.textContent = rwCount;
+            const rwCard = document.getElementById('card-stat-ransomware');
+            const rwBadge = document.getElementById('kpi-ransomware-badge');
+            if (rwCard) {
+                rwCard.classList.toggle('pulse-ransomware', rwCount > 0);
+            }
+            if (rwBadge) {
+                rwBadge.style.display = rwCount > 0 ? 'inline-block' : 'none';
+            }
+
+            const mwEl = document.getElementById('kpi-malware-count');
+            if (mwEl) mwEl.textContent = mwCount;
+
+            const webEl = document.getElementById('kpi-web-count');
+            if (webEl) webEl.textContent = webCount;
+
+            const cfEl = document.getElementById('kpi-cyberfit-count');
+            if (cfEl) cfEl.textContent = cfCount;
+
+            const totalEl = document.getElementById('kpi-total-sec-active');
+            if (totalEl) totalEl.textContent = totalActive;
+
+            const resEl = document.getElementById('kpi-sec-resolved');
+            if (resEl) resEl.textContent = `${res24h} resueltos en 24h`;
+
+            // Actualizar badge del sidebar
+            const secBadge = document.getElementById('security-badge');
+            if (secBadge) {
+                if (totalActive > 0) {
+                    secBadge.style.display = 'inline-block';
+                    secBadge.textContent = totalActive;
+                    secBadge.style.background = rwCount > 0 ? '#ef4444' : '#f59e0b';
+                } else {
+                    secBadge.style.display = 'none';
+                }
+            }
+        }
+
+        function populateSecurityTenantFilter(alerts) {
+            const select = document.getElementById('sec-filter-tenant');
+            if (!select) return;
+            const currentVal = select.value;
+            const tenants = new Map();
+            alerts.forEach(a => {
+                if (a.tenant_id && a.tenant_name) {
+                    tenants.set(a.tenant_id, a.tenant_name);
+                }
+            });
+            if (Array.isArray(allMachines)) {
+                allMachines.forEach(m => {
+                    if (m.tenant_id && m.tenant_name) tenants.set(m.tenant_id, m.tenant_name);
+                });
+            }
+
+            let html = '<option value="all">Todos los Clientes</option>';
+            Array.from(tenants.entries())
+                .sort((a,b) => a[1].localeCompare(b[1]))
+                .forEach(([id, name]) => {
+                    html += `<option value="${id}">${escapeHtml(name)}</option>`;
+                });
+            select.innerHTML = html;
+            if (currentVal) select.value = currentVal;
+        }
+
+        function applySecurityFilters() {
+            const search = (document.getElementById('sec-filter-search')?.value || '').toLowerCase().trim();
+            const category = document.getElementById('sec-filter-category')?.value || 'all';
+            const severity = document.getElementById('sec-filter-severity')?.value || 'all';
+            const status = document.getElementById('sec-filter-status')?.value || 'active';
+            const tenant = document.getElementById('sec-filter-tenant')?.value || 'all';
+
+            const filtered = allSecurityAlerts.filter(a => {
+                if (status === 'active' && a.status === 'resolved') return false;
+                if (status === 'resolved' && a.status !== 'resolved') return false;
+                if (category !== 'all' && a.category !== category) return false;
+                if (severity !== 'all' && a.severity !== severity) return false;
+                if (tenant !== 'all' && a.tenant_id !== tenant) return false;
+                if (search) {
+                    const match = (a.resource_name || '').toLowerCase().includes(search) ||
+                                  (a.tenant_name || '').toLowerCase().includes(search) ||
+                                  (a.title || '').toLowerCase().includes(search) ||
+                                  (a.details || '').toLowerCase().includes(search) ||
+                                  (a.type || '').toLowerCase().includes(search);
+                    if (!match) return false;
+                }
+                return true;
+            });
+
+            renderSecurityTable(filtered);
+        }
+
+        function renderSecurityTable(alerts) {
+            const tbody = document.getElementById('security-table-body');
+            if (!tbody) return;
+
+            if (!alerts || alerts.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" style="text-align:center;padding:50px 20px;">
+                            <div style="display:inline-flex;align-items:center;justify-content:center;width:60px;height:60px;border-radius:50%;background:rgba(16,185,129,0.15);color:#10b981;font-size:26px;margin-bottom:12px;">
+                                <i class="fas fa-shield-check"></i>
+                            </div>
+                            <h3 style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">No se registran amenazas activas</h3>
+                            <p style="font-size:12px;color:var(--muted);max-width:440px;margin:0 auto;">
+                                Tus servidores, puestos y buzones monitoreados se encuentran protegidos y sin incidentes de ransomware reportados por Acronis.
+                            </p>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            const catMeta = {
+                ransomware: { label: 'Ransomware', icon: 'fa-biohazard', color: '#ef4444', bg: 'rgba(239,68,68,0.18)' },
+                malware: { label: 'Malware / Amenaza', icon: 'fa-virus', color: '#f97316', bg: 'rgba(249,115,22,0.18)' },
+                web_threat: { label: 'Amenaza Web', icon: 'fa-globe', color: '#a855f7', bg: 'rgba(168,85,247,0.18)' },
+                cyberfit: { label: 'CyberFit Vulnerable', icon: 'fa-triangle-exclamation', color: '#eab308', bg: 'rgba(234,179,8,0.18)' },
+                vulnerability: { label: 'Vulnerabilidad', icon: 'fa-shield-halved', color: '#f59e0b', bg: 'rgba(245,158,11,0.18)' },
+                system: { label: 'Agente / Sistema', icon: 'fa-desktop', color: '#38bdf8', bg: 'rgba(56,189,248,0.18)' },
+                other: { label: 'Seguridad', icon: 'fa-shield', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)' },
+            };
+
+            const sevMeta = {
+                critical: { label: 'Crítico', icon: '🔴', color: '#ef4444' },
+                warning: { label: 'Advertencia', icon: '🟡', color: '#f59e0b' },
+                info: { label: 'Info', icon: 'ℹ️', color: '#38bdf8' }
+            };
+
+            const statusMeta = {
+                active: { label: 'Activa', color: '#ef4444', bg: 'rgba(239,68,68,0.15)' },
+                acknowledged: { label: 'Atendida', color: '#eab308', bg: 'rgba(234,179,8,0.15)' },
+                resolved: { label: 'Resuelta', color: '#10b981', bg: 'rgba(16,185,129,0.15)' }
+            };
+
+            tbody.innerHTML = alerts.map(a => {
+                const cm = catMeta[a.category] || catMeta.other;
+                const sm = sevMeta[a.severity] || sevMeta.warning;
+                const st = statusMeta[a.status] || statusMeta.active;
+                const dt = a.last_seen ? new Date(a.last_seen).toLocaleString() : 'N/A';
+
+                return `
+                    <tr style="${a.category === 'ransomware' && a.status === 'active' ? 'background:rgba(239,68,68,0.06);' : ''}">
+                        <td style="font-size:11px;color:var(--muted);white-space:nowrap;">
+                            <i class="fas fa-clock" style="margin-right:4px;"></i>${dt}
+                        </td>
+                        <td>
+                            <div style="font-weight:700;color:var(--text);font-size:13px;">${escapeHtml(a.resource_name || 'N/A')}</div>
+                            <div style="font-size:10px;color:var(--muted);font-family:monospace;">${escapeHtml(a.resource_id || '')}</div>
+                        </td>
+                        <td>
+                            <div style="font-size:12px;color:#94a3b8;"><i class="fas fa-building" style="margin-right:5px;font-size:10px;"></i>${escapeHtml(a.tenant_name || 'N/A')}</div>
+                        </td>
+                        <td>
+                            <span class="badge-sec-cat" style="background:${cm.bg};color:${cm.color};border:1px solid ${cm.color}40;">
+                                <i class="fas ${cm.icon}"></i> ${cm.label}
+                            </span>
+                            <div style="font-size:10px;color:var(--muted);margin-top:3px;font-family:monospace;">${escapeHtml(a.type || '')}</div>
+                        </td>
+                        <td style="text-align:center;">
+                            <span style="font-size:11px;font-weight:700;color:${sm.color};white-space:nowrap;">
+                                ${sm.icon} ${sm.label}
+                            </span>
+                        </td>
+                        <td>
+                            <div style="font-size:12px;color:var(--text);max-width:320px;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(a.details || a.title)}">
+                                ${escapeHtml(a.details || a.title || 'Sin descripción')}
+                            </div>
+                        </td>
+                        <td style="text-align:center;">
+                            <span class="badge" style="background:${st.bg};color:${st.color};border:1px solid ${st.color}50;padding:2px 8px;font-size:10px;">
+                                ${st.label}
+                            </span>
+                        </td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            ${a.status === 'active' ? `
+                                <button class="btn btn-ghost" onclick="ackSecAlert('${escapeHtml(a.alert_id)}')" title="Marcar como atendida" style="padding:4px 8px;font-size:11px;margin-right:4px;">
+                                    <i class="fas fa-check" style="color:#eab308;"></i>
+                                </button>
+                            ` : ''}
+                            ${a.status !== 'resolved' ? `
+                                <button class="btn btn-ghost" onclick="resolveSecAlert('${escapeHtml(a.alert_id)}')" title="Resolver alerta" style="padding:4px 8px;font-size:11px;margin-right:4px;">
+                                    <i class="fas fa-shield-check" style="color:#10b981;"></i>
+                                </button>
+                            ` : ''}
+                            <button class="btn btn-ghost" onclick="openSecModal('${escapeHtml(a.alert_id)}')" title="Ver detalles y atributos" style="padding:4px 8px;font-size:11px;">
+                                <i class="fas fa-eye" style="color:#38bdf8;"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function syncSecurityData() {
+            const btn = document.getElementById('btn-sync-security');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Sincronizando...`;
+            }
+            toast('Sincronizando alertas de seguridad con Acronis Cloud...', 'fa-rotate fa-spin', '#38bdf8');
+            try {
+                const r = await fetch('/api/security/sync', { method: 'POST' });
+                const j = await r.json();
+                if (j.ok) {
+                    toast(j.message || 'Alertas de seguridad sincronizadas con éxito', 'fa-circle-check', '#10b981');
+                    await loadSecurityView();
+                } else {
+                    toast(`Error al sincronizar: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error de red: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+            }
+        }
+
+        function toggleSecurityConfigCard() {
+            const p = document.getElementById('security-config-panel');
+            if (!p) return;
+            const isHidden = p.style.display === 'none' || !p.style.display;
+            p.style.display = isHidden ? 'block' : 'none';
+        }
+
+        async function loadSecurityConfig() {
+            try {
+                const r = await fetch('/api/security/config');
+                const j = await r.json();
+                if (j.ok && j.data) {
+                    const c = j.data;
+                    const setCb = (id, val) => {
+                        const el = document.getElementById(id);
+                        if (el) el.checked = !!val;
+                    };
+                    setCb('sec-toggle-telegram', c.notify_telegram !== false);
+                    setCb('sec-toggle-email', c.notify_email !== false);
+                    setCb('sec-toggle-ransomware', c.ransomware_immediate !== false);
+                    setCb('sec-toggle-malware', c.notify_antimalware !== false);
+                    setCb('sec-toggle-web', c.notify_web_threats !== false);
+                    setCb('sec-toggle-cyberfit', c.notify_cyberfit !== false);
+                    setCb('sec-toggle-vuln', !!c.notify_vulnerabilities);
+                }
+            } catch (e) {
+                console.error('Error cargando configuración de canales de seguridad:', e);
+            }
+        }
+
+        async function saveSecurityConfig() {
+            const payload = {
+                notify_telegram: document.getElementById('sec-toggle-telegram')?.checked ?? true,
+                notify_email: document.getElementById('sec-toggle-email')?.checked ?? true,
+                ransomware_immediate: document.getElementById('sec-toggle-ransomware')?.checked ?? true,
+                notify_antimalware: document.getElementById('sec-toggle-malware')?.checked ?? true,
+                notify_web_threats: document.getElementById('sec-toggle-web')?.checked ?? true,
+                notify_cyberfit: document.getElementById('sec-toggle-cyberfit')?.checked ?? true,
+                notify_vulnerabilities: document.getElementById('sec-toggle-vuln')?.checked ?? false
+            };
+
+            try {
+                const r = await fetch('/api/security/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const j = await r.json();
+                if (j.ok) {
+                    toast('Opciones de notificación de seguridad guardadas ✅', 'fa-floppy-disk', '#10b981');
+                    toggleSecurityConfigCard();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error guardando configuración: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        async function ackSecAlert(alertId) {
+            try {
+                const r = await fetch(`/api/security/alerts/${encodeURIComponent(alertId)}/acknowledge`, { method: 'POST' });
+                const j = await r.json();
+                if (j.ok) {
+                    toast('Incidente marcado como atendido', 'fa-check', '#eab308');
+                    await loadSecurityView();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        async function resolveSecAlert(alertId) {
+            try {
+                const r = await fetch(`/api/security/alerts/${encodeURIComponent(alertId)}/resolve`, { method: 'POST' });
+                const j = await r.json();
+                if (j.ok) {
+                    toast('Incidente marcado como resuelto', 'fa-shield-check', '#10b981');
+                    await loadSecurityView();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        function openSecModal(alertId) {
+            const alert = allSecurityAlerts.find(a => a.alert_id === alertId);
+            if (!alert) return;
+            currentSecAlertDetails = alert;
+
+            const modal = document.getElementById('sec-modal-overlay');
+            const titleEl = document.getElementById('sec-modal-title');
+            const subEl = document.getElementById('sec-modal-subtitle');
+            const bodyEl = document.getElementById('sec-modal-body');
+            const ackBtn = document.getElementById('sec-modal-ack-btn');
+
+            if (!modal) return;
+            titleEl.textContent = alert.title || `Incidente: ${alert.type}`;
+            subEl.textContent = `${alert.tenant_name || 'Sin Cliente'} • Recurso: ${alert.resource_name || 'N/A'}`;
+
+            if (ackBtn) {
+                ackBtn.style.display = alert.status === 'active' ? 'inline-block' : 'none';
+            }
+
+            const rawStr = JSON.stringify(alert.raw_json || {}, null, 2);
+
+            bodyEl.innerHTML = `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+                    <div style="background:rgba(255,255,255,0.03);padding:10px 14px;border-radius:8px;border:1px solid var(--border);">
+                        <div style="font-size:11px;color:var(--muted);">Categoría</div>
+                        <div style="font-weight:700;color:var(--text);margin-top:2px;text-transform:capitalize;">${escapeHtml(alert.category)}</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.03);padding:10px 14px;border-radius:8px;border:1px solid var(--border);">
+                        <div style="font-size:11px;color:var(--muted);">Severidad</div>
+                        <div style="font-weight:700;color:${alert.severity === 'critical' ? '#ef4444' : '#f59e0b'};margin-top:2px;text-transform:uppercase;">${escapeHtml(alert.severity)}</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.03);padding:10px 14px;border-radius:8px;border:1px solid var(--border);">
+                        <div style="font-size:11px;color:var(--muted);">Estado Actual</div>
+                        <div style="font-weight:700;color:var(--text);margin-top:2px;text-transform:capitalize;">${escapeHtml(alert.status)}</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.03);padding:10px 14px;border-radius:8px;border:1px solid var(--border);">
+                        <div style="font-size:11px;color:var(--muted);">Primera Detección</div>
+                        <div style="font-weight:600;color:var(--text);margin-top:2px;font-size:12px;">${alert.first_seen ? new Date(alert.first_seen).toLocaleString() : 'N/A'}</div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom:16px;">
+                    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Descripción / Diagnóstico Técnico</div>
+                    <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:12px;color:var(--text);font-size:13px;">
+                        ${escapeHtml(alert.details || 'Sin descripción provista')}
+                    </div>
+                </div>
+
+                <div>
+                    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Atributos RAW (Acronis API)</div>
+                    <pre style="background:#090d16;border:1px solid var(--border);border-radius:8px;padding:12px;color:#a5b4fc;font-family:monospace;font-size:11px;max-height:220px;overflow-y:auto;white-space:pre-wrap;">${escapeHtml(rawStr)}</pre>
+                </div>
+            `;
+
+            modal.style.display = 'flex';
+        }
+
+        function closeSecModal(event) {
+            if (event.target === document.getElementById('sec-modal-overlay')) {
+                closeSecModalBtn();
+            }
+        }
+
+        function closeSecModalBtn() {
+            const modal = document.getElementById('sec-modal-overlay');
+            if (modal) modal.style.display = 'none';
+            currentSecAlertDetails = null;
+        }
+
+        async function ackCurrentSecAlert() {
+            if (currentSecAlertDetails && currentSecAlertDetails.alert_id) {
+                await ackSecAlert(currentSecAlertDetails.alert_id);
+                closeSecModalBtn();
+            }
+        }
+
+        async function refreshNotifBadge() {
+            try {
+                const [rSec, rNotif] = await Promise.all([
+                    fetch('/api/security/summary'),
+                    fetch('/api/notifications/summary')
+                ]);
+                const jSec = await rSec.json();
+                const jNotif = await rNotif.json();
+
+                if (jSec.ok && jSec.data) {
+                    const sec = jSec.data;
+                    const secBadge = document.getElementById('security-badge');
+                    if (secBadge) {
+                        const totalSec = sec.total_active || 0;
+                        if (totalSec > 0) {
+                            secBadge.style.display = 'inline-block';
+                            secBadge.textContent = totalSec;
+                            secBadge.style.background = (sec.ransomware_count || 0) > 0 ? '#ef4444' : '#f59e0b';
+                        } else {
+                            secBadge.style.display = 'none';
+                        }
+                    }
+                }
+
+                if (jNotif.ok && jNotif.data) {
+                    const notif = jNotif.data;
+                    const notifBadge = document.getElementById('notif-badge');
+                    if (notifBadge) {
+                        const active = notif.active || 0;
+                        if (active > 0) {
+                            notifBadge.style.display = 'inline-block';
+                            notifBadge.textContent = active;
+                            notifBadge.style.background = (notif.critical || 0) > 0 ? '#ef4444' : '#f59e0b';
+                        } else {
+                            notifBadge.style.display = 'none';
+                        }
+                    }
+                }
+            } catch (e) {
+                // Silencioso
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // View navigation
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function setView(view) {
             currentView = view;
-            ['dashboard', 'storage', 'history', 'config', 'notifications', 'reports'].forEach(v => {
+            ['dashboard', 'security', 'storage', 'history', 'config', 'notifications', 'reports'].forEach(v => {
                 const el = document.getElementById(`view-${v}`);
                 const nav = document.getElementById(`nav-${v}`);
                 if (el) el.style.display = v === view ? '' : 'none';
@@ -2835,6 +4175,7 @@
             });
             const titles = {
                 dashboard: 'VM Monitor',
+                security: 'Seguridad & Amenazas',
                 storage: 'Almacenamiento & Cuotas',
                 history: 'Historial',
                 config: 'Configuración',
@@ -2844,6 +4185,7 @@
             document.getElementById('view-title').innerHTML =
                 `Acronis <span>${titles[view] || view}</span>`;
 
+            if (view === 'security') loadSecurityView();
             if (view === 'storage') loadStorageView();
             if (view === 'history') loadHistory();
             if (view === 'config') loadConfig();
@@ -3055,24 +4397,27 @@
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // Notification channels
+        // Notification channels & Multi-Destination System
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        let notifyCatalog = null;
+        let notifyDestinations = [];
+        let notifyRules = {};
+
         async function loadNotifView() {
-            // Load channel configs
+            // 1. Cargar canales legacy y SMTP central
             try {
                 const r = await fetch('/api/channels');
                 const j = await r.json();
                 const { telegram, email, smtp, alerts } = j.data || {};
 
-                // 1. Telegram
-                if (telegram) {
-                    document.getElementById('tg-enabled').checked = !!telegram.enabled;
-                    document.getElementById('tg-token').value = telegram.bot_token || '';
-                    document.getElementById('tg-chatids').value = (telegram.chat_ids || []).join(', ');
-                    updateTgPill(!!telegram.enabled);
+                // Bot Global de Telegram
+                const tgTokenInput = document.getElementById('tg-token');
+                if (tgTokenInput && telegram) {
+                    tgTokenInput.value = telegram.bot_token || '';
+                    updateTgPill(!!telegram.bot_token);
                 }
 
-                // 2. Servidor SMTP Central
+                // Servidor SMTP Central
                 const s = smtp || email || {};
                 const hostEl = document.getElementById('smtp-host');
                 if (hostEl) {
@@ -3084,146 +4429,595 @@
                     document.getElementById('smtp-tls').value = s.use_tls ? 'true' : (s.smtp_port == 465 ? 'ssl' : 'false');
                     updateSmtpPill(!!s.smtp_host);
                 }
+            } catch (e) {
+                console.error('Error cargando canales base:', e);
+            }
 
-                // 3. Alertas de Monitoreo por Correo
-                const a = alerts || { enabled: email?.enabled, to_emails: email?.to_emails };
-                const aEnEl = document.getElementById('alerts-em-enabled');
-                if (aEnEl) {
-                    aEnEl.checked = !!a.enabled;
-                    document.getElementById('alerts-em-to').value = (a.to_emails || []).join(', ');
-                    updateAlertsEmPill(!!a.enabled);
-                }
-            } catch (e) { console.error(e); }
-
-            // Load active notifications
-            await refreshActiveAlerts();
-
-            // Update badge
-            await refreshNotifBadge();
+            // 2. Cargar Catálogo, Reglas y Destinos Multi-Canal
+            await Promise.all([
+                loadNotifyCatalog(),
+                loadAlertRules(),
+                loadDestinations(),
+                refreshActiveAlerts(),
+                refreshNotifBadge()
+            ]);
         }
 
-        async function refreshActiveAlerts() {
-            const wrap = document.getElementById('active-alerts-wrap');
+        // ─── Catálogo de Alertas & Severidades ───────────────────────────
+        async function loadNotifyCatalog() {
             try {
-                const r = await fetch('/api/notifications');
+                const r = await fetch('/api/notify/catalog');
                 const j = await r.json();
-                const alerts = j.data || [];
-                const summary = j.summary || {};
-
-                // Summary pills
-                document.getElementById('notif-summary-pills').innerHTML = `
-            <span class="stat-pill pill-crit">🔴 ${summary.critical || 0} críticos</span>
-            <span class="stat-pill pill-warn">🟡 ${summary.warning || 0} warnings</span>
-            <span class="stat-pill pill-ok">✅ ${summary.resolved_24h || 0} resueltos hoy</span>
-        `;
-
-                if (!alerts.length) {
-                    wrap.innerHTML = '<p style="color:var(--ok);text-align:center;padding:30px;font-size:13px;">✅ No hay alertas activas</p>';
-                    return;
+                if (j.ok) {
+                    notifyCatalog = j.data;
                 }
-
-                const alertTypeMap = {
-                    'BACKUP_NO_RECORD': '⚫ Sin registro de backup',
-                    'BACKUP_OVERDUE_25H': '🟡 Backup >25h',
-                    'BACKUP_OVERDUE_48H': '🔴 Backup >48h',
-                    'CYBERFIT_LOW': '🛡️ CyberFit bajo',
-                    'STATUS_CRITICAL': '🔴 Estado crítico',
-                    'STATUS_WARNING': '🟡 Estado warning',
-                    'ANTIMALWARE_OVERDUE': '🔵 Antimalware vencido',
-                };
-
-                const rows = alerts.map(a => {
-                    const sev = a.severity === 'critical' ? 'notif-sev-crit' : 'notif-sev-warn';
-                    const atype = alertTypeMap[a.alert_type] || a.alert_type;
-                    const dur = durationSince(a.first_sent);
-                    const sends = a.send_count || 1;
-                    return `<tr>
-                <td><span class="${sev}">${a.vm_name || a.vm_id}</span><br>
-                    <span style="color:var(--muted);font-size:10px">${a.tenant_name || ''}</span></td>
-                <td>${atype}</td>
-                <td class="${sev}">${a.severity?.toUpperCase()}</td>
-                <td class="notif-duration">${dur}</td>
-                <td style="color:var(--muted);font-size:10px">×${sends}</td>
-                <td>
-                    <button class="btn btn-ghost" style="font-size:10px;padding:4px 10px;"
-                            onclick="acknowledgeAlert(${a.id})">
-                        <i class="fas fa-check"></i> Atendido
-                    </button>
-                </td>
-            </tr>`;
-                }).join('');
-
-                wrap.innerHTML = `<table class="notif-table">
-            <thead><tr>
-                <th>Equipo</th>
-                <th>Tipo de alerta</th>
-                <th>Severidad</th>
-                <th>Duración</th>
-                <th>Envíos</th>
-                <th></th>
-            </tr></thead>
-            <tbody>${rows}</tbody>
-        </table>`;
             } catch (e) {
-                wrap.innerHTML = `<p style="color:var(--crit);text-align:center;padding:20px;font-size:12px;">Error al cargar alertas: ${e.message}</p>`;
+                console.error('Error cargando catálogo de alertas:', e);
             }
         }
 
-        function durationSince(iso) {
-            if (!iso) return '—';
-            const h = (Date.now() - new Date(iso).getTime()) / 3600000;
-            if (h < 1) return `${Math.round(h * 60)}m`;
-            if (h < 24) return `${h.toFixed(1)}h`;
-            return `${(h / 24).toFixed(1)}d`;
-        }
-
-        async function acknowledgeAlert(id) {
-            try {
-                const r = await fetch(`/api/notifications/${id}/acknowledge`, { method: 'POST' });
-                if (r.ok) {
-                    toast('Alerta marcada como atendida', 'fa-check-circle', '#34d399');
-                    await refreshActiveAlerts();
-                    await refreshNotifBadge();
-                }
-            } catch (e) { toast('Error al actualizar', 'fa-circle-xmark', '#ef4444'); }
-        }
-
-        async function refreshNotifBadge() {
-            try {
-                const r = await fetch('/api/notifications/summary');
-                const j = await r.json();
-                const count = (j.data?.active || 0);
-                const badge = document.getElementById('notif-badge');
-                badge.textContent = count;
-                badge.style.display = count > 0 ? '' : 'none';
-            } catch (_) { }
-        }
-
-        // ─── Telegram ─────────────────────────────────────────────────────
-        function onTgToggle() {
-            updateTgPill(document.getElementById('tg-enabled').checked);
-        }
-        function updateTgPill(on) {
+        // ─── Bot Global de Telegram ──────────────────────────────────────
+        function updateTgPill(hasToken) {
             const pill = document.getElementById('tg-status-pill');
-            pill.textContent = on ? 'Activo' : 'Desactivado';
-            pill.className = `status-pill ${on ? 'sp-on' : 'sp-off'}`;
+            if (!pill) return;
+            pill.textContent = hasToken ? 'Bot Configurado' : 'Sin Token';
+            pill.className = `status-pill ${hasToken ? 'sp-on' : 'sp-off'}`;
         }
 
-        async function saveTelegram() {
-            const payload = {
-                enabled: document.getElementById('tg-enabled').checked,
-                bot_token: document.getElementById('tg-token').value.trim(),
-                chat_ids: document.getElementById('tg-chatids').value.trim(),
-            };
+        async function saveTelegramBotGlobal() {
+            const token = document.getElementById('tg-token').value.trim();
             try {
                 const r = await fetch('/api/channels/telegram', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bot_token: token, enabled: true })
+                });
+                if (r.ok) {
+                    toast('Bot Global de Telegram guardado ✅', 'fa-telegram', '#29b6f6');
+                    updateTgPill(!!token);
+                } else {
+                    toast('Error al guardar Bot Global', 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast('Error de red al guardar Telegram', 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        // ─── Reglas Globales de Alertas ──────────────────────────────────
+        async function loadAlertRules() {
+            const container = document.getElementById('alert-rules-container');
+            if (!container) return;
+            try {
+                if (!notifyCatalog) await loadNotifyCatalog();
+                const r = await fetch('/api/notify/rules');
+                const j = await r.json();
+                notifyRules = j.data || {};
+
+                renderAlertRulesCards(notifyRules);
+            } catch (e) {
+                container.innerHTML = `<p style="color:var(--crit);padding:14px;">Error cargando reglas: ${e.message}</p>`;
+            }
+        }
+
+        function renderAlertRulesCards(rules) {
+            const container = document.getElementById('alert-rules-container');
+            if (!container || !notifyCatalog) return;
+
+            const categories = notifyCatalog.categories || {};
+            const alertTypes = notifyCatalog.alert_types || {};
+
+            let enabledCount = 0;
+            let totalCount = 0;
+
+            const categoryIcons = {
+                'backup': 'fa-shield-halved',
+                'status': 'fa-server',
+                'security': 'fa-lock',
+                'acronis_native': 'fa-cloud'
+            };
+
+            const html = Object.entries(categories).map(([catKey, cat]) => {
+                const types = cat.types || [];
+                const rows = types.map(typeKey => {
+                    totalCount++;
+                    const meta = alertTypes[typeKey] || { label: typeKey, description: '' };
+                    const isEnabled = rules[typeKey] !== false; // default true
+                    if (isEnabled) enabledCount++;
+
+                    return `
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
+                        <div style="padding-right:12px;">
+                            <div style="font-size:12px;font-weight:600;color:var(--text);">${meta.label}</div>
+                            <div style="font-size:10px;color:var(--muted);">${meta.description || ''}</div>
+                        </div>
+                        <label class="toggle-sw" style="width:36px;height:20px;flex-shrink:0;">
+                            <input type="checkbox" data-rule-key="${typeKey}" ${isEnabled ? 'checked' : ''}>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>`;
+                }).join('');
+
+                const catIcon = categoryIcons[catKey] || 'fa-sliders';
+                return `
+                <div class="rules-category-card">
+                    <div class="rules-cat-title">
+                        <i class="fas ${catIcon}" style="color:var(--accent);margin-right:8px;"></i>${cat.name}
+                    </div>
+                    <div style="display:flex;flex-direction:column;">
+                        ${rows}
+                    </div>
+                </div>`;
+            }).join('');
+
+            container.innerHTML = html;
+            const kpiRules = document.getElementById('kpi-rules-active');
+            if (kpiRules) kpiRules.textContent = `${enabledCount}/${totalCount}`;
+        }
+
+        async function saveAlertRules() {
+            const switches = document.querySelectorAll('#alert-rules-container input[data-rule-key]');
+            const newRules = {};
+            switches.forEach(sw => {
+                const key = sw.getAttribute('data-rule-key');
+                newRules[key] = sw.checked;
+            });
+
+            try {
+                const r = await fetch('/api/notify/rules', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rules: newRules })
+                });
+                const j = await r.json();
+                if (j.ok) {
+                    notifyRules = newRules;
+                    toast('Reglas globales de alertas guardadas ✅', 'fa-filter', '#34d399');
+                    renderAlertRulesCards(notifyRules);
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error al guardar reglas: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        // ─── Gestión de Destinos Multi-Canal ─────────────────────────────
+        async function loadDestinations() {
+            const wrap = document.getElementById('destinations-table-wrap');
+            if (!wrap) return;
+
+            try {
+                const r = await fetch('/api/notify/destinations');
+                const j = await r.json();
+                notifyDestinations = j.data || [];
+
+                const activeCount = notifyDestinations.filter(d => d.enabled).length;
+                const kpiActive = document.getElementById('kpi-dest-active');
+                if (kpiActive) kpiActive.textContent = activeCount;
+
+                if (!notifyDestinations.length) {
+                    wrap.innerHTML = `
+                    <div style="text-align:center;padding:40px 20px;color:var(--muted);">
+                        <i class="fas fa-paper-plane" style="font-size:28px;margin-bottom:10px;color:rgba(255,255,255,0.2);"></i>
+                        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">No hay canales de notificación configurados</div>
+                        <p style="font-size:11px;margin:0 0 16px 0;">Agrega tu primer canal de Telegram o correo para comenzar a recibir alertas filtradas.</p>
+                        <button class="btn btn-primary" onclick="openDestinationModal()" style="font-size:12px;">
+                            <i class="fas fa-plus"></i> Agregar Canal
+                        </button>
+                    </div>`;
+                    return;
+                }
+
+                const rows = notifyDestinations.map(dest => {
+                    const isTg = dest.channel_type === 'telegram';
+                    const icon = isTg ? '<i class="fab fa-telegram" style="color:#29b6f6;"></i>' : '<i class="fas fa-envelope" style="color:#10b981;"></i>';
+                    const cfg = dest.config || {};
+                    let targetInfo = '';
+                    if (isTg) {
+                        const chatIds = Array.isArray(cfg.chat_ids) ? cfg.chat_ids.join(', ') : (cfg.chat_ids || '');
+                        targetInfo = `Chat: <span style="font-family:monospace;color:var(--text);">${escapeHtml(chatIds || 'Sin Chat ID')}</span>`;
+                        if (cfg.bot_token) {
+                            targetInfo += ` <span style="font-size:9px;background:rgba(59,130,246,0.15);color:#60a5fa;padding:2px 5px;border-radius:4px;margin-left:4px;" title="Usa bot dedicado">Bot Propio</span>`;
+                        } else {
+                            targetInfo += ` <span style="font-size:9px;background:rgba(255,255,255,0.06);color:var(--muted);padding:2px 5px;border-radius:4px;margin-left:4px;" title="Usa el bot global del sistema">Bot Global</span>`;
+                        }
+                    } else {
+                        const emails = Array.isArray(cfg.to_emails) ? cfg.to_emails.join(', ') : (cfg.to_emails || '');
+                        targetInfo = `Para: <span style="font-family:monospace;color:var(--text);">${escapeHtml(emails || 'Sin correos')}</span>`;
+                    }
+
+                    // Severities Chips
+                    const sevs = dest.severities || [];
+                    const sevChips = ['critical', 'warning', 'resolved', 'success', 'info'].map(s => {
+                        const has = sevs.includes(s);
+                        if (!has) return '';
+                        const labelMap = { critical: 'CRIT', warning: 'WARN', resolved: 'RES', success: 'OK', info: 'INFO' };
+                        return `<span class="sev-chip ${s}">${labelMap[s] || s}</span>`;
+                    }).filter(Boolean).join(' ') || '<span style="color:var(--muted);font-size:10px;">Ninguna</span>';
+
+                    // Alert Types summary
+                    const atypes = dest.alert_types;
+                    let atypesText = '';
+                    if (!atypes || atypes.length === 0) {
+                        atypesText = '<span style="color:#34d399;font-size:11px;"><i class="fas fa-asterisk" style="font-size:9px;"></i> Todas</span>';
+                    } else {
+                        atypesText = `<span style="font-size:11px;color:var(--text);background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:4px;">${atypes.length} tipos</span>`;
+                    }
+
+                    // Tenants summary
+                    const tenants = dest.tenant_ids;
+                    let tenantsText = '';
+                    if (!tenants || tenants.length === 0) {
+                        tenantsText = '<span style="color:var(--muted);font-size:11px;">Todos los clientes</span>';
+                    } else {
+                        tenantsText = `<span style="font-size:11px;color:#818cf8;background:rgba(99,102,241,0.12);padding:2px 6px;border-radius:4px;">${tenants.length} clientes</span>`;
+                    }
+
+                    return `
+                    <tr>
+                        <td style="width:50px;text-align:center;">
+                            <label class="toggle-sw" style="width:36px;height:20px;">
+                                <input type="checkbox" ${dest.enabled ? 'checked' : ''} onchange="toggleDestinationEnabled(${dest.id}, this.checked)">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </td>
+                        <td>
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <div style="font-size:18px;">${icon}</div>
+                                <div>
+                                    <div style="font-weight:700;font-size:13px;color:var(--text);">${escapeHtml(dest.name)}</div>
+                                    <div style="font-size:11px;color:var(--muted);margin-top:2px;">${targetInfo}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:4px;">${sevChips}</div>
+                        </td>
+                        <td>${atypesText}</td>
+                        <td>${tenantsText}</td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <button class="btn btn-ghost" style="padding:5px 9px;font-size:11px;" onclick="testDestination(${dest.id})" title="Enviar notificación de prueba">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                            <button class="btn btn-ghost" style="padding:5px 9px;font-size:11px;" onclick="openDestinationModal(${dest.id})" title="Editar canal">
+                                <i class="fas fa-pen"></i>
+                            </button>
+                            <button class="btn btn-ghost" style="padding:5px 9px;font-size:11px;color:#ef4444;" onclick="deleteDestination(${dest.id}, '${escapeHtml(dest.name)}')" title="Eliminar canal">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+
+                wrap.innerHTML = `
+                <table class="dest-table">
+                    <thead>
+                        <tr>
+                            <th style="width:50px;text-align:center;">Estado</th>
+                            <th>Canal / Destinatarios</th>
+                            <th>Severidades</th>
+                            <th>Tipos de Alerta</th>
+                            <th>Filtro Clientes</th>
+                            <th style="text-align:right;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>`;
+            } catch (e) {
+                wrap.innerHTML = `<p style="color:var(--crit);padding:20px;">Error cargando canales: ${e.message}</p>`;
+            }
+        }
+
+        async function toggleDestinationEnabled(id, enabled) {
+            try {
+                const r = await fetch(`/api/notify/destinations/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled })
+                });
+                const j = await r.json();
+                if (j.ok) {
+                    toast(enabled ? 'Canal activado ✅' : 'Canal pausado', 'fa-power-off', enabled ? '#34d399' : '#94a3b8');
+                    await loadDestinations();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error al cambiar estado: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        async function testDestination(id) {
+            try {
+                toast('Enviando notificación de prueba...', 'fa-spinner fa-spin', '#60a5fa');
+                const r = await fetch(`/api/notify/destinations/${id}/test`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const j = await r.json();
+                if (j.ok) {
+                    toast('✅ Alerta de prueba enviada con éxito', 'fa-circle-check', '#34d399');
+                } else {
+                    toast(`❌ Error en prueba: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error de red: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        async function deleteDestination(id, name) {
+            if (!confirm(`¿Estás seguro de eliminar el canal de notificación "${name}"?`)) return;
+            try {
+                const r = await fetch(`/api/notify/destinations/${id}`, { method: 'DELETE' });
+                const j = await r.json();
+                if (j.ok) {
+                    toast('Canal eliminado', 'fa-trash', '#94a3b8');
+                    await loadDestinations();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error al eliminar: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        // ─── Modal de Creación / Edición de Canal ─────────────────────────
+        function onDestChannelTypeChange() {
+            const type = document.getElementById('dest-form-channel-type').value;
+            document.getElementById('dest-tg-fields').style.display = type === 'telegram' ? 'block' : 'none';
+            document.getElementById('dest-email-fields').style.display = type === 'email' ? 'block' : 'none';
+        }
+
+        function onDestAlertModeChange() {
+            const isCustom = document.querySelector('input[name="dest-alert-mode"]:checked')?.value === 'custom';
+            document.getElementById('dest-alert-types-box').style.display = isCustom ? 'grid' : 'none';
+        }
+
+        function onDestTenantModeChange() {
+            const isCustom = document.querySelector('input[name="dest-tenant-mode"]:checked')?.value === 'custom';
+            document.getElementById('dest-tenants-box').style.display = isCustom ? 'grid' : 'none';
+        }
+
+        function openDestinationModal(destId = null) {
+            const overlay = document.getElementById('dest-modal-overlay');
+            if (!overlay) return;
+
+            const titleEl = document.getElementById('dest-modal-title');
+            const idInput = document.getElementById('dest-form-id');
+            const nameInput = document.getElementById('dest-form-name');
+            const typeSelect = document.getElementById('dest-form-channel-type');
+            const chatIdsInput = document.getElementById('dest-form-chat-ids');
+            const botTokenInput = document.getElementById('dest-form-bot-token');
+            const toEmailsInput = document.getElementById('dest-form-to-emails');
+            const enabledInput = document.getElementById('dest-form-enabled');
+
+            // Render Alert Types Checkboxes
+            const alertTypesBox = document.getElementById('dest-alert-types-box');
+            if (alertTypesBox && notifyCatalog) {
+                const allTypes = notifyCatalog.alert_types || {};
+                alertTypesBox.innerHTML = Object.entries(allTypes).map(([k, v]) => `
+                    <label class="filter-chip-item">
+                        <input type="checkbox" name="dest-form-alert-type" value="${k}">
+                        <span>${escapeHtml(v.label)}</span>
+                    </label>
+                `).join('');
+            }
+
+            // Render Tenant Checkboxes
+            const tenantsBox = document.getElementById('dest-tenants-box');
+            if (tenantsBox) {
+                const tenantMap = {};
+                (allMachines || []).forEach(m => {
+                    if (m.tenant_id) tenantMap[m.tenant_id] = m.tenant_name || m.tenant_id;
+                });
+                tenantsBox.innerHTML = Object.entries(tenantMap).map(([tid, tname]) => `
+                    <label class="filter-chip-item">
+                        <input type="checkbox" name="dest-form-tenant" value="${tid}">
+                        <span>${escapeHtml(tname)}</span>
+                    </label>
+                `).join('');
+            }
+
+            if (destId) {
+                // Editing existing
+                const dest = notifyDestinations.find(d => d.id === destId);
+                if (!dest) return;
+
+                titleEl.textContent = 'Editar Canal de Notificación';
+                idInput.value = dest.id;
+                nameInput.value = dest.name || '';
+                typeSelect.value = dest.channel_type || 'telegram';
+                enabledInput.checked = dest.enabled !== false;
+
+                const cfg = dest.config || {};
+                chatIdsInput.value = Array.isArray(cfg.chat_ids) ? cfg.chat_ids.join(', ') : (cfg.chat_ids || '');
+                botTokenInput.value = cfg.bot_token || '';
+                toEmailsInput.value = Array.isArray(cfg.to_emails) ? cfg.to_emails.join(', ') : (cfg.to_emails || '');
+
+                // Severities
+                const sevs = dest.severities || [];
+                document.querySelectorAll('#dest-form-severities input[type="checkbox"]').forEach(cb => {
+                    cb.checked = sevs.includes(cb.value);
+                });
+
+                // Alert Types
+                const atypes = dest.alert_types;
+                const hasAtypes = Array.isArray(atypes) && atypes.length > 0;
+                const alertModeRadio = document.querySelector(`input[name="dest-alert-mode"][value="${hasAtypes ? 'custom' : 'all'}"]`);
+                if (alertModeRadio) alertModeRadio.checked = true;
+                document.querySelectorAll('input[name="dest-form-alert-type"]').forEach(cb => {
+                    cb.checked = hasAtypes && atypes.includes(cb.value);
+                });
+
+                // Tenants
+                const tids = dest.tenant_ids;
+                const hasTenants = Array.isArray(tids) && tids.length > 0;
+                const tenantModeRadio = document.querySelector(`input[name="dest-tenant-mode"][value="${hasTenants ? 'custom' : 'all'}"]`);
+                if (tenantModeRadio) tenantModeRadio.checked = true;
+                document.querySelectorAll('input[name="dest-form-tenant"]').forEach(cb => {
+                    cb.checked = hasTenants && tids.includes(cb.value);
+                });
+            } else {
+                // Creating new
+                titleEl.textContent = 'Nuevo Canal de Notificación';
+                idInput.value = '';
+                nameInput.value = '';
+                typeSelect.value = 'telegram';
+                chatIdsInput.value = '';
+                botTokenInput.value = '';
+                toEmailsInput.value = '';
+                enabledInput.checked = true;
+
+                // Default severities
+                const defaultSevs = ['critical', 'warning', 'resolved'];
+                document.querySelectorAll('#dest-form-severities input[type="checkbox"]').forEach(cb => {
+                    cb.checked = defaultSevs.includes(cb.value);
+                });
+
+                const alertAllRadio = document.querySelector('input[name="dest-alert-mode"][value="all"]');
+                if (alertAllRadio) alertAllRadio.checked = true;
+                document.querySelectorAll('input[name="dest-form-alert-type"]').forEach(cb => { cb.checked = false; });
+
+                const tenantAllRadio = document.querySelector('input[name="dest-tenant-mode"][value="all"]');
+                if (tenantAllRadio) tenantAllRadio.checked = true;
+                document.querySelectorAll('input[name="dest-form-tenant"]').forEach(cb => { cb.checked = false; });
+            }
+
+            onDestChannelTypeChange();
+            onDestAlertModeChange();
+            onDestTenantModeChange();
+
+            overlay.classList.add('open');
+            nameInput.focus();
+        }
+
+        function closeDestinationModal(event) {
+            if (event.target === document.getElementById('dest-modal-overlay')) {
+                closeDestinationModalBtn();
+            }
+        }
+
+        function closeDestinationModalBtn() {
+            const overlay = document.getElementById('dest-modal-overlay');
+            if (overlay) overlay.classList.remove('open');
+        }
+
+        async function saveDestinationForm() {
+            const idVal = document.getElementById('dest-form-id').value;
+            const isEdit = !!idVal;
+            const name = document.getElementById('dest-form-name').value.trim();
+            const channelType = document.getElementById('dest-form-channel-type').value;
+            const enabled = document.getElementById('dest-form-enabled').checked;
+
+            if (!name) {
+                toast('Ingresa un nombre para el canal', 'fa-triangle-exclamation', '#f59e0b');
+                document.getElementById('dest-form-name').focus();
+                return;
+            }
+
+            // Config object
+            const config = {};
+            if (channelType === 'telegram') {
+                const chatIdsRaw = document.getElementById('dest-form-chat-ids').value.trim();
+                if (!chatIdsRaw) {
+                    toast('Ingresa al menos un Chat ID de Telegram', 'fa-triangle-exclamation', '#f59e0b');
+                    document.getElementById('dest-form-chat-ids').focus();
+                    return;
+                }
+                const chatIds = chatIdsRaw.split(',').map(s => s.trim()).filter(Boolean);
+                config.chat_ids = chatIds;
+                const token = document.getElementById('dest-form-bot-token').value.trim();
+                if (token) config.bot_token = token;
+            } else {
+                const emailsRaw = document.getElementById('dest-form-to-emails').value.trim();
+                if (!emailsRaw) {
+                    toast('Ingresa al menos un correo destinatario', 'fa-triangle-exclamation', '#f59e0b');
+                    document.getElementById('dest-form-to-emails').focus();
+                    return;
+                }
+                config.to_emails = emailsRaw.split(',').map(s => s.trim()).filter(Boolean);
+            }
+
+            // Severities
+            const severities = [];
+            document.querySelectorAll('#dest-form-severities input[type="checkbox"]:checked').forEach(cb => {
+                severities.push(cb.value);
+            });
+            if (severities.length === 0) {
+                toast('Selecciona al menos una severidad', 'fa-triangle-exclamation', '#f59e0b');
+                return;
+            }
+
+            // Alert types
+            let alertTypes = null;
+            const alertMode = document.querySelector('input[name="dest-alert-mode"]:checked')?.value;
+            if (alertMode === 'custom') {
+                alertTypes = [];
+                document.querySelectorAll('input[name="dest-form-alert-type"]:checked').forEach(cb => {
+                    alertTypes.push(cb.value);
+                });
+                if (alertTypes.length === 0) {
+                    toast('Has elegido modo personalizado: selecciona al menos un tipo de alerta', 'fa-triangle-exclamation', '#f59e0b');
+                    return;
+                }
+            }
+
+            // Tenant IDs
+            let tenantIds = null;
+            const tenantMode = document.querySelector('input[name="dest-tenant-mode"]:checked')?.value;
+            if (tenantMode === 'custom') {
+                tenantIds = [];
+                document.querySelectorAll('input[name="dest-form-tenant"]:checked').forEach(cb => {
+                    tenantIds.push(cb.value);
+                });
+                if (tenantIds.length === 0) {
+                    toast('Has elegido modo personalizado: selecciona al menos un cliente', 'fa-triangle-exclamation', '#f59e0b');
+                    return;
+                }
+            }
+
+            const payload = {
+                name,
+                channel_type: channelType,
+                enabled,
+                config,
+                severities,
+                alert_types: alertTypes,
+                tenant_ids: tenantIds
+            };
+
+            try {
+                const url = isEdit ? `/api/notify/destinations/${idVal}` : '/api/notify/destinations';
+                const method = isEdit ? 'PUT' : 'POST';
+
+                const r = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                if (r.ok) toast('Telegram guardado ✅', 'fa-telegram', '#29b6f6');
-                else toast('Error al guardar', 'fa-circle-xmark', '#ef4444');
-            } catch (e) { toast('Error de red', 'fa-circle-xmark', '#ef4444'); }
+                const j = await r.json();
+                if (j.ok) {
+                    toast(isEdit ? 'Canal actualizado ✅' : 'Canal creado ✅', 'fa-check', '#34d399');
+                    closeDestinationModalBtn();
+                    await loadDestinations();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error al guardar canal: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
+        // Helper para escapar HTML seguro
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
         }
 
         // ─── Servidor SMTP Central ────────────────────────────────────────
@@ -3360,6 +5154,7 @@
         // ─── Fallback Legacy Handlers ─────────────────────────────────────
         function onEmToggle() { onAlertsEmToggle(); }
         function updateEmPill(on) { updateAlertsEmPill(on); }
+        function saveTelegram() { return saveTelegramBotGlobal(); }
         async function saveEmail() {
             await saveSmtpServer();
             await saveAlertEmail();

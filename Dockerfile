@@ -31,9 +31,11 @@ COPY acronis_db.py     .
 COPY acronis_monitor.py .
 COPY api_server.py     .
 COPY notification_engine.py .
+COPY notification_catalog.py .
 COPY get_inventory.py  .
 COPY list_vms.py       .
 COPY index.html        .
+COPY tv.html           .
 COPY backupcode_logo.png .
 
 # El directorio /app/data se usa como volumen compartido

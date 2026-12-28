@@ -41,12 +41,14 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.application import MIMEApplication
 from typing import Optional, Tuple
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from base64 import b64encode
 from dotenv import load_dotenv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import acronis_db as db
+import notification_catalog as catalog
 
 load_dotenv()
 
@@ -96,39 +98,61 @@ class AlertType:
 
 # ─────────────────────────── Telegram ──────────────────────────────────────
 
-def send_telegram(text: str) -> bool:
-    """Envía un mensaje formateado en HTML a los chat IDs configurados."""
+def send_telegram_to_chat(text: str, chat_id: str, bot_token: str = None) -> Tuple[bool, Optional[str]]:
+    """
+    Envía un mensaje formateado en HTML a un chat ID específico.
+    Permite sobrescribir el bot_token para usar bots distintos por canal.
+    """
+    token = bot_token or db.get_channel_config('telegram').get('bot_token') or TELEGRAM_BOT_TOKEN
     if DRY_RUN:
-        print(f"[DRY_RUN] Telegram message:\n{text}\n")
-        return True
+        print(f"[DRY_RUN] Telegram a chat {chat_id} (token {'personalizado' if bot_token else 'global'}):\n{text}\n")
+        return True, None
 
+    if not token:
+        err = "Bot Token de Telegram no configurado."
+        print(f"[TELEGRAM ERROR] {err}")
+        return False, err
+    if not chat_id:
+        err = "Chat ID de Telegram no especificado."
+        print(f"[TELEGRAM ERROR] {err}")
+        return False, err
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        resp = requests.post(url, json={
+            'chat_id': str(chat_id).strip(),
+            'text': text,
+            'parse_mode': 'HTML',
+            'disable_web_page_preview': True
+        }, timeout=15)
+        if resp.ok:
+            return True, None
+        err_msg = f"HTTP {resp.status_code}: {resp.text}"
+        print(f"[TELEGRAM ERROR] chat_id={chat_id}: {err_msg}")
+        return False, err_msg
+    except Exception as e:
+        err_msg = str(e)
+        print(f"[TELEGRAM EXCEPTION] chat_id={chat_id}: {err_msg}")
+        return False, err_msg
+
+
+def send_telegram(text: str) -> bool:
+    """Envía un mensaje formateado en HTML a los chat IDs legacy configurados."""
     cfg = db.get_channel_config('telegram')
     if 'enabled' in cfg and not cfg.get('enabled'):
         return False
 
     token = cfg.get('bot_token') or TELEGRAM_BOT_TOKEN
     chats = cfg.get('chat_ids') or TELEGRAM_CHAT_IDS
-
-    if not token or not chats:
+    if not chats:
         return False
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    success = False
-    for chat_id in chats:
-        try:
-            resp = requests.post(url, json={
-                'chat_id': chat_id,
-                'text': text,
-                'parse_mode': 'HTML',
-                'disable_web_page_preview': True
-            }, timeout=10)
-            if resp.ok:
-                success = True
-            else:
-                print(f"[TELEGRAM ERROR] chat_id={chat_id}: {resp.status_code} {resp.text}")
-        except Exception as e:
-            print(f"[TELEGRAM EXCEPTION] chat_id={chat_id}: {e}")
-    return success
+    any_ok = False
+    for cid in chats:
+        ok, _ = send_telegram_to_chat(text, cid, bot_token=token)
+        if ok:
+            any_ok = True
+    return any_ok
 
 
 # ─────────────────────────── Email SMTP ────────────────────────────────────
@@ -331,18 +355,160 @@ def send_test_alert_email(target_email: str = None) -> dict:
     return {'ok': False, 'error': err or 'No se pudo enviar el correo de alerta. Verifique la configuración del Servidor SMTP.'}
 
 
-def dispatch_notifications(vm_notify: bool, msg_tg: str, subj_em: str, html_em: str) -> bool:
+@dataclass
+class NotificationEvent:
+    alert_type: str                  # AlertType.* o clave de catálogo
+    severity: str                    # critical | warning | resolved | success | info
+    vm_id: str
+    vm_name: str
+    tenant_id: str
+    tenant_name: str
+    tg_text: str
+    email_subject: str
+    email_html: str
+    notification_id: Optional[int] = None
+    vm_notify: bool = True
+    muted_until: Optional[str] = None
+
+
+def is_vm_muted(muted_until_iso: Optional[str]) -> bool:
+    """Verifica si la VM se encuentra actualmente silenciada."""
+    if not muted_until_iso:
+        return False
+    try:
+        dt = datetime.fromisoformat(muted_until_iso.replace('Z', '+00:00'))
+        return dt > datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+
+def is_security_event(alert_type: str) -> bool:
+    if not alert_type:
+        return False
+    at = alert_type.upper()
+    return (
+        'RANSOMWARE' in at or
+        'THREAT' in at or
+        'MALWARE' in at or
+        'VULNERABILITY' in at or
+        'CYBERFIT' in at or
+        'PATCH' in at or
+        'WEB' in at or
+        at in ('ACRONIS_RANSOMWARE', 'ACRONIS_THREAT', 'ACRONIS_WEB_THREAT', 'ACRONIS_VULNERABILITY', 'ACRONIS_PATCH_FAILED', 'CYBERFIT_LOW')
+    )
+
+
+def dispatch(event: NotificationEvent) -> bool:
+    """
+    Ruteo de notificaciones en dos capas:
+      1. Regla global activa para el tipo de alerta.
+      2. Filtros configurados en cada destino (severidad, tipo, cliente) + Config de Seguridad opcional.
+    """
+    if not event.vm_notify:
+        print(f"[ROUTER] {event.vm_name} ({event.vm_id}): notificaciones desactivadas a nivel de equipo.")
+        return False
+
+    if is_vm_muted(event.muted_until):
+        print(f"[ROUTER] {event.vm_name} ({event.vm_id}): silenciado hasta {event.muted_until}. Omitiendo.")
+        return False
+
+    is_sec = is_security_event(event.alert_type)
+    sec_cfg = db.get_security_config() if is_sec else {}
+
+    # Si es evento de seguridad, verificar switches específicos por tipo
+    if is_sec:
+        at_upper = event.alert_type.upper()
+        if 'CYBERFIT' in at_upper and not sec_cfg.get('notify_cyberfit', True):
+            print(f"[ROUTER] Alerta CyberFit {event.alert_type} omitida (desactivada en config de seguridad).")
+            return False
+        if ('THREAT' in at_upper or 'MALWARE' in at_upper) and not sec_cfg.get('notify_antimalware', True):
+            print(f"[ROUTER] Alerta Antimalware {event.alert_type} omitida (desactivada en config de seguridad).")
+            return False
+        if 'WEB' in at_upper and not sec_cfg.get('notify_web_threats', True):
+            print(f"[ROUTER] Alerta Web Threat {event.alert_type} omitida (desactivada en config de seguridad).")
+            return False
+        if ('VULNERABILITY' in at_upper or 'PATCH' in at_upper) and not sec_cfg.get('notify_vulnerabilities', False):
+            print(f"[ROUTER] Alerta Vulnerabilidad {event.alert_type} omitida (desactivada en config de seguridad).")
+            return False
+
+    # Capa 1: Reglas globales
+    rules = db.get_alert_rules()
+    if rules.get(event.alert_type) is False:
+        print(f"[ROUTER] Alerta {event.alert_type} desactivada en reglas globales del dashboard.")
+        return False
+
+    # Capa 2: Destinos configurados
+    destinations = db.list_destinations(enabled_only=True)
+    if not destinations:
+        # Fallback a canales legacy si aún no hay destinos
+        allow_tg = (not is_sec) or bool(sec_cfg.get('notify_telegram', True))
+        allow_em = (not is_sec) or bool(sec_cfg.get('notify_email', True))
+        return dispatch_notifications(event.vm_notify, event.tg_text, event.email_subject, event.email_html,
+                                      allow_telegram=allow_tg, allow_email=allow_em)
+
+    sent_any = False
+    for dest in destinations:
+        ch_type = dest.get('channel_type')
+        # Filtro de canales de seguridad opcionales (Telegram / Correo)
+        if is_sec:
+            if ch_type == 'telegram' and not sec_cfg.get('notify_telegram', True):
+                continue
+            if ch_type == 'email' and not sec_cfg.get('notify_email', True):
+                continue
+
+        if not catalog.destination_matches(dest, event.alert_type, event.severity, event.tenant_id):
+            continue
+
+        cfg = dest.get('config') or {}
+        dest_name = dest.get('name') or f"Destino #{dest.get('id')}"
+
+        if ch_type == 'telegram':
+            chat_ids = cfg.get('chat_ids')
+            if not chat_ids and cfg.get('chat_id'):
+                chat_ids = [cfg.get('chat_id')]
+            elif isinstance(chat_ids, str):
+                chat_ids = [c.strip() for c in chat_ids.split(',') if c.strip()]
+            custom_token = cfg.get('bot_token') or None
+            if chat_ids:
+                for cid in chat_ids:
+                    ok, err = send_telegram_to_chat(event.tg_text, str(cid), bot_token=custom_token)
+                    db.log_delivery(
+                        event.notification_id, dest['id'], dest_name, 'telegram',
+                        event.alert_type, event.severity, str(cid), ok, err
+                    )
+                    if ok:
+                        sent_any = True
+
+        elif ch_type == 'email':
+            to_emails = cfg.get('to_emails') or []
+            if isinstance(to_emails, str):
+                to_emails = [e.strip() for e in to_emails.split(',') if e.strip()]
+            if to_emails:
+                ok, err = send_email_detailed(event.email_subject, event.email_html, to_addrs=to_emails)
+                db.log_delivery(
+                    event.notification_id, dest['id'], dest_name, 'email',
+                    event.alert_type, event.severity, ', '.join(to_emails), ok, err
+                )
+                if ok:
+                    sent_any = True
+
+    return sent_any
+
+
+def dispatch_notifications(vm_notify: bool, msg_tg: str, subj_em: str, html_em: str,
+                           allow_telegram: bool = True, allow_email: bool = True) -> bool:
     """Envía notificaciones a través de los canales activos (Telegram, Email de Alertas)."""
     if not vm_notify:
         return False
 
-    tg_sent = send_telegram(msg_tg)
+    tg_sent = send_telegram(msg_tg) if allow_telegram else False
 
     # Verificar si alertas por email están habilitadas
-    em_cfg = db.get_alert_email_config()
     em_sent = False
-    if em_cfg.get('enabled') and em_cfg.get('to_emails'):
-        em_sent = send_email(subj_em, html_em, to_addrs=em_cfg['to_emails'])
+    if allow_email:
+        em_cfg = db.get_alert_email_config()
+        if em_cfg.get('enabled') and em_cfg.get('to_emails'):
+            em_sent = send_email(subj_em, html_em, to_addrs=em_cfg['to_emails'])
 
     return tg_sent or em_sent
 
@@ -489,15 +655,63 @@ def msg_resolved(vm_name: str, tenant: str, alert_type: str, first_sent: str) ->
 
 def msg_acronis_alert(alert: dict) -> str:
     sev   = alert.get('severity', 'info').upper()
-    icon  = {'CRITICAL': '🔴', 'WARNING': '🟡', 'INFO': 'ℹ️'}.get(sev, '❕')
     atype = alert.get('type', 'N/A')
-    rname = alert.get('details', {}).get('resource_name') or ''
-    tname = alert.get('details', {}).get('tenant_name')   or ''
-    desc  = alert.get('details', {}).get('description')   or atype
+    details_obj = alert.get('details', {})
+    rname = details_obj.get('resourceName') or details_obj.get('resource_name') or 'N/A'
+    tname = details_obj.get('tenant_name') or details_obj.get('customerName') or ''
+    desc  = details_obj.get('description') or details_obj.get('reason') or atype
+
+    if 'ransomware' in atype.lower():
+        return (
+            f"🚨🚨🚨 <b>ALERTA CRÍTICA: RANSOMWARE DETECTADO</b> 🚨🚨🚨\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🖥️  <b>Equipo:</b> {rname}\n"
+            f"🏢 <b>Cliente:</b> {tname}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"⚠️  <b>Tipo:</b> <code>{atype}</code>\n"
+            f"📝 <b>Detalle:</b> {desc}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🛑 <i>Acción: Aislar equipo y validar en Acronis Cyber Protect inmediatamente.</i>\n"
+            f"🕐 {now_chile().strftime('%d/%m/%Y %H:%M')}"
+        )
+    elif atype == 'TotalProtectDeniedCategoryURLDetected' or any(k in atype.lower() for k in ('url', 'web', 'phish')):
+        url = details_obj.get('url') or 'N/A'
+        cat = details_obj.get('threatCategories') or details_obj.get('category') or 'Sitio no seguro'
+        proc = details_obj.get('processFullPath', '').split('\\')[-1] or details_obj.get('processFullPath', '')
+        proc_str = f"\n⚙️ <b>Proceso:</b> <code>{proc}</code>" if proc else ""
+        return (
+            f"🌐⚠️ <b>AMENAZA WEB / URL BLOQUEADA</b> ⚠️\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🖥️  <b>Equipo:</b> {rname}\n"
+            f"🏢 <b>Cliente:</b> {tname}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🔗 <b>URL:</b> <code>{url}</code>\n"
+            f"🏷️ <b>Categoría:</b> {cat}{proc_str}\n"
+            f"📝 <b>Detalle:</b> {desc}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🕐 {now_chile().strftime('%d/%m/%Y %H:%M')}"
+        )
+    elif atype == 'EDRIncidentDetected' or any(k in atype.lower() for k in ('threat', 'malware', 'crypto')):
+        verdict = details_obj.get('verdict') or 'Amenaza detectada'
+        trigger = details_obj.get('incidentTrigger') or atype
+        return (
+            f"🛡️⚠️ <b>AMENAZA DE SEGURIDAD / EDR</b> ⚠️\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🖥️  <b>Equipo:</b> {rname}\n"
+            f"🏢 <b>Cliente:</b> {tname}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🎯 <b>Veredicto:</b> {verdict}\n"
+            f"🔍 <b>Trigger:</b> <code>{trigger}</code>\n"
+            f"📝 <b>Detalle:</b> {desc}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🕐 {now_chile().strftime('%d/%m/%Y %H:%M')}"
+        )
+
+    icon  = {'CRITICAL': '🔴', 'WARNING': '🟡', 'INFO': 'ℹ️'}.get(sev, '❕')
     return (
         f"{icon} <b>ALERTA ACRONIS — {sev}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🖥️  {rname or 'N/A'}\n"
+        f"🖥️  {rname}\n"
         f"🏢 {tname}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"📋 Tipo: <code>{atype}</code>\n"
@@ -664,22 +878,88 @@ def msg_email_resolved(vm_name: str, tenant: str, alert_type: str, first_sent: s
 
 def msg_email_acronis_alert(alert: dict) -> Tuple[str, str]:
     sev         = alert.get('severity', 'info').upper()
-    is_crit     = sev in ('CRITICAL', 'HIGH')
-    badge_color = "#ef4444" if is_crit else "#f59e0b"
     atype       = alert.get('type', 'N/A')
-    rname       = alert.get('details', {}).get('resource_name') or 'N/A'
-    tname       = alert.get('details', {}).get('tenant_name')   or 'N/A'
-    desc        = alert.get('details', {}).get('description')   or atype
-    subj        = f"{'🔴' if is_crit else '🟡'} [ACRONIS {sev}] {atype} – {rname}"
+    details_obj = alert.get('details', {})
+
+    rname       = (details_obj.get('resourceName')
+                   or details_obj.get('resource_name')
+                   or alert.get('resource_name')
+                   or 'N/A')
+    tname       = (details_obj.get('tenant_name')
+                   or details_obj.get('customerName')
+                   or alert.get('tenant_name')
+                   or 'N/A')
+    desc        = (details_obj.get('description')
+                   or details_obj.get('reason')
+                   or alert.get('details_str')
+                   or atype)
+
+    extra_rows = ""
+
+    if 'ransomware' in atype.lower():
+        badge_color = "#dc2626"
+        badge_text  = "🚨 RANSOMWARE"
+        subj        = f"🚨 [ALERTA RANSOMWARE CRÍTICA] {rname} ({tname})"
+        title       = "Alerta de Seguridad: Ransomware Detectado"
+    elif atype == 'EDRIncidentDetected':
+        verdict = details_obj.get('verdict') or 'Actividad Sospechosa'
+        trigger = details_obj.get('incidentTrigger') or 'N/A'
+        cat     = details_obj.get('incidentCategories') or 'EDR'
+        link    = details_obj.get('redirectLink') or ''
+
+        badge_color = "#dc2626" if sev in ('CRITICAL', 'HIGH') else "#ea580c"
+        badge_text  = "🛡️ INCIDENTE EDR"
+        subj        = f"🛡️ [INCIDENTE EDR {sev}] {rname} – {verdict}"
+        title       = f"Incidente EDR Detectado: {verdict}"
+        desc        = f"{verdict} ({trigger})"
+
+        extra_rows = (
+            _email_row("Veredicto", f"<b>{verdict}</b>") +
+            _email_row("Elemento Disparador", f"<code>{trigger}</code>") +
+            _email_row("Categoría Incidente", cat)
+        )
+        if link:
+            extra_rows += _email_row("Portal Acronis", f'<a href="{link}" target="_blank" style="color:#38bdf8;text-decoration:none;">Ver Investigación en Consola &rarr;</a>')
+
+    elif atype == 'TotalProtectDeniedCategoryURLDetected' or any(k in atype.lower() for k in ('url', 'web', 'phish')):
+        url   = details_obj.get('url') or 'N/A'
+        cat   = details_obj.get('threatCategories') or details_obj.get('category') or 'Sitio no seguro'
+        proc  = details_obj.get('processFullPath', '').split('\\')[-1] or details_obj.get('processFullPath', '')
+
+        badge_color = "#a855f7"
+        badge_text  = "🌐 AMENAZA WEB"
+        subj        = f"🌐 [AMENAZA WEB BLOQUEADA] {rname} – {url}"
+        title       = "Amenaza Web / URL Maliciosa Bloqueada"
+        desc        = f"Acceso denegado a {url} ({cat})"
+
+        extra_rows = (
+            _email_row("URL Bloqueada", f"<code>{url}</code>") +
+            _email_row("Categoría Web", cat)
+        )
+        if proc:
+            extra_rows += _email_row("Proceso Local", f"<code>{proc}</code>")
+
+    elif any(k in atype.lower() for k in ('threat', 'malware', 'crypto')):
+        badge_color = "#ea580c"
+        badge_text  = "🛡️ ANTIMALWARE"
+        subj        = f"🛡️ [AMENAZA DE SEGURIDAD] {rname} ({tname})"
+        title       = "Alerta de Seguridad: Amenaza / Malware Interceptado"
+    else:
+        is_crit     = sev in ('CRITICAL', 'HIGH')
+        badge_color = "#ef4444" if is_crit else "#f59e0b"
+        badge_text  = sev
+        subj        = f"{'🔴' if is_crit else '🟡'} [ACRONIS {sev}] {atype} – {rname}"
+        title       = f"Alerta Nativa Acronis ({sev})"
 
     rows = (
         _email_row("Recurso", rname, True) +
         _email_row("Cliente / Tenant", tname) +
         _email_row("Tipo Alerta", f"<code>{atype}</code>") +
         _email_row("Severidad", f"<span style='color:{badge_color};font-weight:bold;'>{sev}</span>") +
+        extra_rows +
         _email_row("Descripción", desc)
     )
-    return subj, render_email_html(f"Alerta Nativa Acronis ({sev})", sev, badge_color, rows)
+    return subj, render_email_html(title, badge_text, badge_color, rows)
 
 
 # ─────────────────────────── Lógica de decisión ────────────────────────────
@@ -711,7 +991,7 @@ def should_send(vm_id: str, alert_type: str, new_severity: str, now_iso: str) ->
 def check_own_rules(machines: list, now_iso: str) -> int:
     """
     Evalúa las reglas sobre los datos de la DB y registra en DB siempre.
-    Envía notificaciones multicanal (Telegram, Email) según configuración.
+    Envía notificaciones multicanal (Telegram, Email) según configuración y filtros de destino.
     """
     sent = 0
 
@@ -719,79 +999,189 @@ def check_own_rules(machines: list, now_iso: str) -> int:
         vm_id   = vm.get('vm_id')
         vm_name = vm.get('name', vm_id)
         tenant  = vm.get('tenant_name', '')
+        tid     = vm.get('tenant_id', '')
         notify  = bool(vm.get('notify_telegram')) # Preferencia de notificación
+        muted   = vm.get('muted_until')
 
         if not vm_id:
             continue
 
         # ── 1. Backup sin registro ──────────────────────────────────────────
         has_backup = bool(vm.get('last_backup_success'))
-        has_plan   = vm.get('protection_plan') not in (None, '', 'Sin Plan', 'No plan')
-
-        if not has_backup and has_plan:
+        plan       = (vm.get('protection_plan') or '').lower()
+        has_plan   = plan not in (None, '', 'sin plan', 'no plan')
+        # Determinar si el plan incluye respaldo (por nombre o historial previo de backup)
+        plan_has_backup = any(k in plan for k in ('backup', 'respaldo', 'complete', 'sql', 'pst', 'archivos', 'entire', 'prospecto', 'servidor')) or bool(vm.get('backup_size_gb'))
+ 
+        if not has_backup and has_plan and plan_has_backup:
             snd, esc = should_send(vm_id, AlertType.BACKUP_NO_RECORD, 'warning', now_iso)
             if snd:
-                db.upsert_notification(vm_id, vm_name, tenant,
-                                       AlertType.BACKUP_NO_RECORD, 'warning', now_iso)
+                up_res = db.upsert_notification(vm_id, vm_name, tenant,
+                                                AlertType.BACKUP_NO_RECORD, 'warning', now_iso)
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
                 sub_em, html_em = msg_email_backup_no_record(vm)
-                dispatch_notifications(notify, msg_backup_no_record(vm), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.BACKUP_NO_RECORD,
+                    severity='warning',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_backup_no_record(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
         elif has_backup:
             # Solo resolver si efectivamente ya cuenta con backup registrado
             existing = db.get_active_notification(vm_id, AlertType.BACKUP_NO_RECORD)
             if existing and db.resolve_notification(vm_id, AlertType.BACKUP_NO_RECORD, now_iso):
                 sub_em, html_em = msg_email_resolved(vm_name, tenant, AlertType.BACKUP_NO_RECORD, existing['first_sent'])
-                dispatch_notifications(notify, msg_resolved(vm_name, tenant, AlertType.BACKUP_NO_RECORD, existing['first_sent']), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.BACKUP_NO_RECORD,
+                    severity='resolved',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_resolved(vm_name, tenant, AlertType.BACKUP_NO_RECORD, existing['first_sent']),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=existing.get('id'),
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
 
         # ── 2. Backup atrasado ──────────────────────────────────────────────
         hours = hours_since(vm.get('last_backup_success'))
         if hours is not None:
             if hours >= BACKUP_CRIT_H:
+                existing_warn = db.get_active_notification(vm_id, AlertType.BACKUP_WARN)
+                is_escalated = bool(existing_warn)
                 snd, esc = should_send(vm_id, AlertType.BACKUP_CRIT, 'critical', now_iso)
                 if snd:
-                    db.upsert_notification(vm_id, vm_name, tenant,
-                                           AlertType.BACKUP_CRIT, 'critical', now_iso,
-                                           extra_data={'hours': round(hours, 1)})
-                    sub_em, html_em = msg_email_backup_warn(vm, hours, escalated=esc)
-                    dispatch_notifications(notify, msg_backup_warn(vm, hours, escalated=esc), sub_em, html_em)
-                    sent += 1
+                    escalated_flag = esc or is_escalated
+                    up_res = db.upsert_notification(vm_id, vm_name, tenant,
+                                                    AlertType.BACKUP_CRIT, 'critical', now_iso,
+                                                    extra_data={'hours': round(hours, 1)})
+                    notif_id = up_res.get('id') if isinstance(up_res, dict) else None
+                    sub_em, html_em = msg_email_backup_warn(vm, hours, escalated=escalated_flag)
+                    event = NotificationEvent(
+                        alert_type=AlertType.BACKUP_CRIT,
+                        severity='critical',
+                        vm_id=vm_id,
+                        vm_name=vm_name,
+                        tenant_id=tid,
+                        tenant_name=tenant,
+                        tg_text=msg_backup_warn(vm, hours, escalated=escalated_flag),
+                        email_subject=sub_em,
+                        email_html=html_em,
+                        notification_id=notif_id,
+                        vm_notify=notify,
+                        muted_until=muted
+                    )
+                    if dispatch(event):
+                        sent += 1
                 db.resolve_notification(vm_id, AlertType.BACKUP_WARN, now_iso)
 
             elif hours >= BACKUP_WARN_H:
                 snd, esc = should_send(vm_id, AlertType.BACKUP_WARN, 'warning', now_iso)
                 if snd:
-                    db.upsert_notification(vm_id, vm_name, tenant,
-                                           AlertType.BACKUP_WARN, 'warning', now_iso,
-                                           extra_data={'hours': round(hours, 1)})
+                    up_res = db.upsert_notification(vm_id, vm_name, tenant,
+                                                    AlertType.BACKUP_WARN, 'warning', now_iso,
+                                                    extra_data={'hours': round(hours, 1)})
+                    notif_id = up_res.get('id') if isinstance(up_res, dict) else None
                     sub_em, html_em = msg_email_backup_warn(vm, hours)
-                    dispatch_notifications(notify, msg_backup_warn(vm, hours), sub_em, html_em)
-                    sent += 1
+                    event = NotificationEvent(
+                        alert_type=AlertType.BACKUP_WARN,
+                        severity='warning',
+                        vm_id=vm_id,
+                        vm_name=vm_name,
+                        tenant_id=tid,
+                        tenant_name=tenant,
+                        tg_text=msg_backup_warn(vm, hours),
+                        email_subject=sub_em,
+                        email_html=html_em,
+                        notification_id=notif_id,
+                        vm_notify=notify,
+                        muted_until=muted
+                    )
+                    if dispatch(event):
+                        sent += 1
             else:
                 for atype in (AlertType.BACKUP_WARN, AlertType.BACKUP_CRIT):
                     existing = db.get_active_notification(vm_id, atype)
                     if existing and db.resolve_notification(vm_id, atype, now_iso):
                         sub_em, html_em = msg_email_resolved(vm_name, tenant, atype, existing['first_sent'])
-                        dispatch_notifications(notify, msg_resolved(vm_name, tenant, atype, existing['first_sent']), sub_em, html_em)
-                        sent += 1
+                        event = NotificationEvent(
+                            alert_type=atype,
+                            severity='resolved',
+                            vm_id=vm_id,
+                            vm_name=vm_name,
+                            tenant_id=tid,
+                            tenant_name=tenant,
+                            tg_text=msg_resolved(vm_name, tenant, atype, existing['first_sent']),
+                            email_subject=sub_em,
+                            email_html=html_em,
+                            notification_id=existing.get('id'),
+                            vm_notify=notify,
+                            muted_until=muted
+                        )
+                        if dispatch(event):
+                            sent += 1
 
         # ── 3. CyberFit bajo ───────────────────────────────────────────────
         score = int(vm.get('cyberfit_score') or 0)
         if score > 0 and score < CYBERFIT_THR:
             snd, _ = should_send(vm_id, AlertType.CYBERFIT_LOW, 'warning', now_iso)
             if snd:
-                db.upsert_notification(vm_id, vm_name, tenant,
-                                       AlertType.CYBERFIT_LOW, 'warning', now_iso,
-                                       extra_data={'score': score})
+                up_res = db.upsert_notification(vm_id, vm_name, tenant,
+                                                AlertType.CYBERFIT_LOW, 'warning', now_iso,
+                                                extra_data={'score': score})
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
                 sub_em, html_em = msg_email_cyberfit(vm)
-                dispatch_notifications(notify, msg_cyberfit(vm), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.CYBERFIT_LOW,
+                    severity='warning',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_cyberfit(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
         elif score >= CYBERFIT_THR:
             existing = db.get_active_notification(vm_id, AlertType.CYBERFIT_LOW)
             if existing and db.resolve_notification(vm_id, AlertType.CYBERFIT_LOW, now_iso):
                 sub_em, html_em = msg_email_resolved(vm_name, tenant, AlertType.CYBERFIT_LOW, existing['first_sent'])
-                dispatch_notifications(notify, msg_resolved(vm_name, tenant, AlertType.CYBERFIT_LOW, existing['first_sent']), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.CYBERFIT_LOW,
+                    severity='resolved',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_resolved(vm_name, tenant, AlertType.CYBERFIT_LOW, existing['first_sent']),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=existing.get('id'),
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
 
         # ── 4. Estado crítico / warning (Anti-Flapping) ────────────────────
         pstatus = (vm.get('protection_status') or '').lower()
@@ -800,43 +1190,116 @@ def check_own_rules(machines: list, now_iso: str) -> int:
         if pstatus == 'critical':
             snd, esc = should_send(vm_id, AlertType.STATUS_CRITICAL, 'critical', now_iso)
             if snd:
-                db.upsert_notification(vm_id, vm_name, tenant, AlertType.STATUS_CRITICAL, 'critical', now_iso)
+                up_res = db.upsert_notification(vm_id, vm_name, tenant, AlertType.STATUS_CRITICAL, 'critical', now_iso)
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
                 sub_em, html_em = msg_email_status(vm)
-                dispatch_notifications(notify, msg_status(vm), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.STATUS_CRITICAL,
+                    severity='critical',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_status(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
             # Si subió a critical, silenciar warning previo
             db.resolve_notification(vm_id, AlertType.STATUS_WARNING, now_iso)
 
         elif pstatus == 'warning':
             snd, esc = should_send(vm_id, AlertType.STATUS_WARNING, 'warning', now_iso)
             if snd:
-                db.upsert_notification(vm_id, vm_name, tenant, AlertType.STATUS_WARNING, 'warning', now_iso)
+                up_res = db.upsert_notification(vm_id, vm_name, tenant, AlertType.STATUS_WARNING, 'warning', now_iso)
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
                 sub_em, html_em = msg_email_status(vm)
-                dispatch_notifications(notify, msg_status(vm), sub_em, html_em)
-                sent += 1
+                event = NotificationEvent(
+                    alert_type=AlertType.STATUS_WARNING,
+                    severity='warning',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_status(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
             # Si bajó de critical a warning, resolver critical previo
             existing_crit = db.get_active_notification(vm_id, AlertType.STATUS_CRITICAL)
             if existing_crit and db.resolve_notification(vm_id, AlertType.STATUS_CRITICAL, now_iso):
                 sub_em, html_em = msg_email_resolved(vm_name, tenant, AlertType.STATUS_CRITICAL, existing_crit['first_sent'])
-                dispatch_notifications(notify, msg_resolved(vm_name, tenant, AlertType.STATUS_CRITICAL, existing_crit['first_sent']), sub_em, html_em)
+                event = NotificationEvent(
+                    alert_type=AlertType.STATUS_CRITICAL,
+                    severity='resolved',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_resolved(vm_name, tenant, AlertType.STATUS_CRITICAL, existing_crit['first_sent']),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=existing_crit.get('id'),
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
 
         elif pstatus in HEALTHY_STATUSES:
-            # Solo resolver cuando el estado es genuinamente saludable (evita falsas resoluciones en 'running', 'idle', 'unknown')
+            # Solo resolver cuando el estado es genuinamente saludable
             for at in (AlertType.STATUS_CRITICAL, AlertType.STATUS_WARNING):
                 existing = db.get_active_notification(vm_id, at)
                 if existing and db.resolve_notification(vm_id, at, now_iso):
                     sub_em, html_em = msg_email_resolved(vm_name, tenant, at, existing['first_sent'])
-                    dispatch_notifications(notify, msg_resolved(vm_name, tenant, at, existing['first_sent']), sub_em, html_em)
-                    sent += 1
+                    event = NotificationEvent(
+                        alert_type=at,
+                        severity='resolved',
+                        vm_id=vm_id,
+                        vm_name=vm_name,
+                        tenant_id=tid,
+                        tenant_name=tenant,
+                        tg_text=msg_resolved(vm_name, tenant, at, existing['first_sent']),
+                        email_subject=sub_em,
+                        email_html=html_em,
+                        notification_id=existing.get('id'),
+                        vm_notify=notify,
+                        muted_until=muted
+                    )
+                    if dispatch(event):
+                        sent += 1
 
         # ── 5. Respaldo exitoso ──────────────────────────────────────────────
-        if NOTIFY_BACKUP_SUCCESS and has_backup:
+        if has_backup:
             last_success  = vm.get('last_backup_success')
             last_notified = vm.get('last_backup_success_notified')
 
             if last_success and last_success != last_notified:
                 sub_em, html_em = msg_email_backup_success(vm)
-                if dispatch_notifications(notify, msg_backup_success(vm), sub_em, html_em):
+                event = NotificationEvent(
+                    alert_type=AlertType.BACKUP_SUCCESS,
+                    severity='success',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_backup_success(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=None,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
                     db.set_backup_success_notified(vm_id, last_success)
                     sent += 1
 
@@ -872,13 +1335,14 @@ class AcronisAlertsClient:
         """Obtiene alertas activas de la API de Acronis."""
         self.ensure_token()
         headers = {'Authorization': f'Bearer {self.token}'}
-        params  = {'status': 'raised', 'limit': 200}
+        params  = {'limit': 100}
         if severity:
             params['severity'] = severity
 
         all_alerts = []
         cursor     = None
-        while True:
+        pages = 0
+        while pages < 30:
             if cursor:
                 params['after'] = cursor
             try:
@@ -899,6 +1363,7 @@ class AcronisAlertsClient:
                 items      = data.get('items', [])
                 all_alerts.extend(items)
                 cursor     = data.get('paging', {}).get('cursors', {}).get('after')
+                pages += 1
                 if not cursor or not items:
                     break
             except Exception as e:
@@ -912,22 +1377,39 @@ _acronis_client = AcronisAlertsClient()
 # Tipos de alertas nativas que queremos procesar (evitar ruido)
 NATIVE_ALERT_TYPES = {
     'backup.machine_offline',
+    'agent.offline',
     'backup.failed',
     'antimalware.threat_detected',
     'antimalware.ransomware_detected',
+    'active_protection.ransomware',
+    'antimalware.suspicious_activity',
+    'antimalware.crypto_mining',
+    'antimalware.malicious_url',
+    'url_filtering.threat_detected',
+    'web_protection.threat_detected',
+    'vulnerability.critical_detected',
+    'vulnerabilities.found',
+    'patch.failed',
     'license.expiring',
     'license.expired',
+    # Tipos nativos reales de Acronis Cyber Protect Cloud
+    'TotalProtectDeniedCategoryURLDetected',
+    'EDRIncidentDetected',
+    'QuarantineFailed',
+    'ProtectionServiceNotWorking',
 }
 
-def check_acronis_alerts(now_iso: str) -> int:
+def check_acronis_alerts(now_iso: str, machines_cache: list = None) -> int:
     """
-    Consulta las alertas nativas de Acronis y notifica por Telegram y Email.
-    Solo procesa tipos relevantes y aplica anti-spam.
+    Consulta las alertas nativas de Acronis y notifica a través del router multi-canal.
+    Solo procesa tipos relevantes, respeta el catálogo global, filtros de destino y
+    sincroniza el panel de Seguridad & Amenazas (Ransomware, Malware, CyberFit).
     """
     if not CLIENT_ID or not CLIENT_SECRET:
         return 0
 
     sent = 0
+    active_native_ids = []
     try:
         alerts = _acronis_client.get_alerts()
         print(f"[ACRONIS NATIVE] {len(alerts)} alertas recibidas de la API")
@@ -938,29 +1420,178 @@ def check_acronis_alerts(now_iso: str) -> int:
                 continue
 
             alert_id  = alert.get('id', atype)
+            active_native_ids.append(str(alert_id))
             sev_raw   = (alert.get('severity') or 'warning').lower()
-            sev       = 'critical' if sev_raw in ('critical','high') else 'warning'
+            sev       = 'critical' if sev_raw in ('critical','high','error') else 'warning'
 
-            resource_id = (alert.get('details', {}).get('resource_id')
-                           or alert.get('details', {}).get('context_id')
+            details_obj = alert.get('details', {})
+            acronis_category = (alert.get('category') or '').lower()
+            atype_lower = atype.lower()
+
+            resource_id = (details_obj.get('resourceId')
+                           or details_obj.get('resource_id')
+                           or details_obj.get('context_id')
                            or alert_id)
+            catalog_type = catalog.NATIVE_TYPE_MAP.get(atype, 'ACRONIS_NATIVE')
             notif_key   = f"ACRONIS_{atype}_{resource_id}"
+
+            rname = details_obj.get('resourceName') or details_obj.get('resource_name') or 'N/A'
+            tenant_obj = alert.get('tenant') or {}
+            tid   = str(tenant_obj.get('id') or details_obj.get('tenant_id') or alert.get('tenant_id') or '')
+            tname = details_obj.get('tenant_name') or details_obj.get('customerName') or ''
+
+            # Buscar máquina en cache para enriquecer nombre y cliente si faltan
+            target_vm = None
+            if machines_cache:
+                target_vm = next((m for m in machines_cache if str(m.get('vm_id', '')).lower() == str(resource_id).lower() or str(m.get('name', '')).lower() == str(rname).lower()), None)
+            if target_vm:
+                if not tname:
+                    tname = target_vm.get('tenant_name', '')
+                if not tid:
+                    tid = str(target_vm.get('tenant_id', ''))
+                if rname == 'N/A':
+                    rname = target_vm.get('name', 'N/A')
+
+            # Clasificar y formatear para módulo de Seguridad & Amenazas
+            if atype == 'TotalProtectDeniedCategoryURLDetected' or 'url' in acronis_category or any(k in atype_lower for k in ('url', 'web', 'phishing')):
+                sec_cat = 'web_threat'
+                url = details_obj.get('url') or 'URL no especificada'
+                threat_cat = details_obj.get('threatCategories') or details_obj.get('category') or 'Sitio no seguro'
+                proc = details_obj.get('processFullPath', '').split('\\')[-1] or details_obj.get('processFullPath', '')
+                title = f"{rname} - URL Denegada: {url}"
+                desc = f"Acceso bloqueado a '{url}' | Categoría: {threat_cat}"
+                if proc:
+                    desc += f" | Proceso: {proc}"
+
+            elif atype == 'EDRIncidentDetected' or 'detection' in acronis_category or 'edr' in atype_lower:
+                trigger = details_obj.get('incidentTrigger') or details_obj.get('incidentId') or 'Incidente detectado'
+                inc_cat = details_obj.get('incidentCategories') or 'Actividad Sospechosa'
+                verdict = details_obj.get('verdict') or 'Alerta EDR'
+                if any(r in str(details_obj).lower() for r in ('ransomware', 'crypto')):
+                    sec_cat = 'ransomware'
+                    sev = 'critical'
+                else:
+                    sec_cat = 'malware'
+                    sev = 'critical'
+                title = f"{rname} - Incidente EDR: {verdict}"
+                desc = f"{verdict} ({trigger}) | Categoría: {inc_cat}"
+
+            elif 'ransomware' in atype_lower:
+                sec_cat = 'ransomware'
+                sev = 'critical'
+                desc = details_obj.get('description') or details_obj.get('reason') or 'Detección de comportamiento ransomware'
+                title = f"{rname} - Detección de Ransomware"
+
+            elif any(k in atype_lower for k in ('threat', 'malware', 'crypto', 'quarantine')):
+                sec_cat = 'malware'
+                sev = 'critical'
+                threat_name = details_obj.get('threat_name') or details_obj.get('threatName') or details_obj.get('reason') or atype
+                desc = details_obj.get('description') or f"Amenaza detectada: {threat_name}"
+                title = f"{rname} - Malware / Amenaza: {threat_name}"
+
+            elif any(k in atype_lower for k in ('vulnerab', 'patch')):
+                sec_cat = 'vulnerability'
+                sev = 'warning'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - Vulnerabilidad Detectada"
+
+            elif any(k in atype_lower for k in ('offline', 'agent', 'hardware')):
+                sec_cat = 'system'
+                sev = 'warning'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - {atype}"
+
+            else:
+                sec_cat = 'other'
+                desc = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - {atype}"
+
+            db.upsert_security_alert({
+                'alert_id': str(alert_id),
+                'type': atype,
+                'category': sec_cat,
+                'severity': sev,
+                'tenant_id': tid,
+                'tenant_name': tname,
+                'resource_id': str(resource_id),
+                'resource_name': rname,
+                'title': title,
+                'details': desc,
+                'raw_json': alert,
+                'status': 'active',
+                'last_seen': now_iso
+            })
+
             snd, _ = should_send(resource_id, notif_key, sev, now_iso)
             if snd:
-                msg_tg = msg_acronis_alert(alert)
-                sub_em, html_em = msg_email_acronis_alert(alert)
-                tg_ok = send_telegram(msg_tg)
-                em_ok = send_email(sub_em, html_em)
+                # Buscar si el recurso corresponde a una máquina en DB para respetar notify_telegram y muted_until
+                target_vm = None
+                if machines_cache:
+                    target_vm = next((m for m in machines_cache if m.get('vm_id') == resource_id), None)
+                vm_notify = bool(target_vm.get('notify_telegram', 1)) if target_vm else True
+                muted = target_vm.get('muted_until') if target_vm else None
 
-                if tg_ok or em_ok:
-                    db.upsert_notification(
-                        resource_id,
-                        alert.get('details', {}).get('resource_name', 'N/A'),
-                        alert.get('details', {}).get('tenant_name', ''),
-                        notif_key, sev, now_iso,
-                        extra_data={'acronis_id': alert_id, 'type': atype}
-                    )
+                up_res = db.upsert_notification(
+                    resource_id, rname, tname,
+                    notif_key, sev, now_iso,
+                    extra_data={'acronis_id': alert_id, 'type': atype, 'catalog_type': catalog_type}
+                )
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
+
+                alert_with_names = dict(alert)
+                alert_with_names['resource_name'] = rname
+                alert_with_names['tenant_name'] = tname
+                alert_with_names['details_str'] = desc
+
+                msg_tg = msg_acronis_alert(alert_with_names)
+                sub_em, html_em = msg_email_acronis_alert(alert_with_names)
+
+                event = NotificationEvent(
+                    alert_type=catalog_type,
+                    severity=sev,
+                    vm_id=resource_id,
+                    vm_name=rname,
+                    tenant_id=tid,
+                    tenant_name=tname,
+                    tg_text=msg_tg,
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=vm_notify,
+                    muted_until=muted
+                )
+
+                if dispatch(event):
                     sent += 1
+
+        # Resolver alertas nativas que desaparecieron de Acronis
+        db.resolve_security_alerts_not_in(active_native_ids, now_iso=now_iso)
+
+        # Sincronizar alertas por CyberFit Score en DB
+        if machines_cache:
+            for vm in machines_cache:
+                cf = vm.get('cyberfit_score')
+                vid = vm.get('vm_id')
+                if cf is not None and isinstance(cf, (int, float)):
+                    cf_id = f"CYBERFIT_{vid}"
+                    if cf < 600:
+                        db.upsert_security_alert({
+                            'alert_id': cf_id,
+                            'type': 'cyberfit_low',
+                            'category': 'cyberfit',
+                            'severity': 'warning',
+                            'tenant_id': vm.get('tenant_id'),
+                            'tenant_name': vm.get('tenant_name'),
+                            'resource_id': vid,
+                            'resource_name': vm.get('name'),
+                            'title': f"CyberFit Score Bajo ({cf}/600)",
+                            'details': f"El equipo {vm.get('name')} presenta un puntaje de seguridad CyberFit de {cf}/600.",
+                            'raw_json': {'score': cf, 'threshold': 600},
+                            'status': 'active',
+                            'last_seen': now_iso
+                        })
+                    else:
+                        db.resolve_security_alert(cf_id, now_iso=now_iso)
 
     except Exception as e:
         print(f"[ACRONIS ALERTS ERROR] {e}")
@@ -2142,7 +2773,7 @@ def run():
             # 2. Alertas nativas de Acronis (fuente complementaria)
             if ACRONIS_ALERTS_ON and CLIENT_ID:
                 print("  Consultando API de alertas de Acronis...")
-                sent_native = check_acronis_alerts(now_iso)
+                sent_native = check_acronis_alerts(now_iso, machines_cache=machines)
                 print(f"  → {sent_native} alertas nativas enviadas")
 
             # 3. Comprobar programación del Reporte Semanal

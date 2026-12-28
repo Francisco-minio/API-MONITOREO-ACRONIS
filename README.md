@@ -27,6 +27,18 @@ Este proyecto permite visualizar en tiempo real el estado de **todos** los recur
     *   **Capacidad de Almacenamiento Local (NTFS) & Cloud**: Medidores de capacidad total, usada, disponible y % de uso, con **alerta destacada en rojo ante riesgo de agotamiento** (>85% o umbral configurable).
 *   **Persistencia Histórica**: Base de datos SQLite local (`backup_executions` y `storage_history`) para conservar el historial sin restricciones de retención de Acronis.
 
+### 🛡️ Centro de Seguridad & Amenazas (Módulo Dedicado)
+*   **Monitoreo Especializado**: Vista y paneles exclusivos para alertas de seguridad más allá de los respaldos:
+    *   🚨 **Ransomware Detectado**: Detecciones de Active Protection con alerta visual destacada (pulsante) y despacho inmediato prioritario.
+    *   🛡️ **Amenazas Antimalware**: Virus, troyanos, scripts y spyware interceptados en los endpoints.
+    *   🌐 **Amenazas Web & Filtrado URL**: Bloqueo de URLs maliciosas, sitios fraudulentos y phishing.
+    *   📉 **Postura de Seguridad CyberFit**: Detección proactiva de equipos vulnerables con puntuación CyberFit inferior al umbral recomendado (<600).
+    *   ⚠️ **Vulnerabilidades y Parches**: Registro de exploits detectados o fallos de actualización en el software del cliente.
+*   **Canales de Notificación Opcionales**:
+    *   Switches independientes para habilitar o deshabilitar notificaciones de seguridad por **Telegram** y/o **Correo Electrónico**.
+    *   Filtros específicos para decidir qué categorías de seguridad emiten avisos (Ransomware prioritario, Antimalware, Web, CyberFit, Vulnerabilidades).
+*   **Gestión de Incidentes**: Filtros por cliente, severidad y estado; capacidad de marcar incidentes como atendidos o resueltos y visor de detalles técnicos JSON RAW devueltos por Acronis.
+
 ### 🔔 Motor de Notificaciones (Multicanal: Telegram + Email SMTP)
 *   **Alertas Personalizadas**: 
     *   **Respaldos Exitosos**: Notificación de confirmación cada vez que un equipo o recurso cloud completa un respaldo de forma exitosa en Acronis.

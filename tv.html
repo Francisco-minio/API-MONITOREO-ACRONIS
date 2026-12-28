@@ -1,0 +1,2427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BACKUPCODE — Centro de Monitoreo / Modo TV</title>
+    <link rel="icon" type="image/png" href="/backupcode_logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        :root {
+            --bg: #070b14;
+            --surface: #0c1427;
+            --surface-card: #111c38;
+            --surface-hover: #17254a;
+            --border: #1e293b;
+            --border-highlight: #334155;
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.35);
+            --crit: #ef4444;
+            --crit-bg: rgba(239, 68, 68, 0.16);
+            --crit-glow: rgba(239, 68, 68, 0.45);
+            --warn: #f59e0b;
+            --warn-bg: rgba(245, 158, 11, 0.16);
+            --warn-glow: rgba(245, 158, 11, 0.4);
+            --ok: #10b981;
+            --ok-bg: rgba(16, 185, 129, 0.16);
+            --ok-glow: rgba(16, 185, 129, 0.35);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text-main);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            cursor: default;
+        }
+
+        /* ─── STALE & DISCONNECTION BANNER ───────────────────────────────────────── */
+        #connection-banner {
+            display: none;
+            background: linear-gradient(90deg, #dc2626, #b91c1c);
+            color: #fff;
+            padding: 8px 24px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 15px;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.5);
+            animation: pulse-alert-bar 1.5s infinite alternate;
+            z-index: 1000;
+        }
+        @keyframes pulse-alert-bar {
+            0% { opacity: 0.85; }
+            100% { opacity: 1; filter: brightness(1.2); }
+        }
+
+        /* ─── HEADER ────────────────────────────────────────────────────────────── */
+        header {
+            height: 72px;
+            padding: 0 28px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .logo-img {
+            height: 38px;
+            width: auto;
+            object-fit: contain;
+            filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.25));
+        }
+
+        .title-block {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .system-title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .tv-badge {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 6px;
+            letter-spacing: 1px;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+        }
+
+        .screen-name-tag {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .header-center {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .rotation-indicator {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            background: rgba(17, 28, 56, 0.7);
+            border: 1px solid var(--border);
+            padding: 6px 16px;
+            border-radius: 10px;
+        }
+
+        .page-counter {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .countdown-bar-wrap {
+            width: 140px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .countdown-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+            transition: width 0.1s linear;
+        }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+        }
+
+        .dot-pulse {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--ok);
+            box-shadow: 0 0 10px var(--ok);
+            animation: pulse-dot 1.8s infinite;
+        }
+        @keyframes pulse-dot {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.6; }
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .clock-display {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--text-main);
+            letter-spacing: 1px;
+            text-align: right;
+        }
+
+        .date-display {
+            font-size: 12px;
+            color: var(--text-muted);
+            text-align: right;
+            font-weight: 500;
+        }
+
+        .control-btns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-tv-ctrl {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            outline: none;
+        }
+        .btn-tv-ctrl:hover, .btn-tv-ctrl:focus {
+            background: var(--surface-hover);
+            color: var(--text-main);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-glow);
+        }
+        .btn-tv-ctrl.active {
+            color: var(--accent);
+            border-color: var(--accent);
+            background: rgba(56, 189, 248, 0.1);
+        }
+
+        /* ─── KPI STRIP ─────────────────────────────────────────────────────────── */
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 16px;
+            padding: 14px 28px;
+            background: rgba(12, 20, 39, 0.7);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .kpi-card {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--accent);
+        }
+        .kpi-card.kpi-crit::before { background: var(--crit); }
+        .kpi-card.kpi-warn::before { background: var(--warn); }
+        .kpi-card.kpi-ok::before { background: var(--ok); }
+        .kpi-card.kpi-sec::before { background: #8b5cf6; }
+
+        .kpi-card.kpi-crit.pulse-crit {
+            animation: crit-card-glow 1.8s infinite alternate;
+        }
+        @keyframes crit-card-glow {
+            0% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.1); }
+            100% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.5); }
+        }
+
+        .kpi-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .kpi-val {
+            font-size: 32px;
+            font-weight: 800;
+            line-height: 1.1;
+            margin-top: 2px;
+        }
+        .kpi-crit .kpi-val { color: var(--crit); }
+        .kpi-warn .kpi-val { color: var(--warn); }
+        .kpi-ok .kpi-val { color: var(--ok); }
+        .kpi-sec .kpi-val { color: #a78bfa; }
+
+        .kpi-icon {
+            font-size: 26px;
+            opacity: 0.4;
+        }
+
+        /* ─── MAIN CARDS CONTAINER (NO SCROLL) ──────────────────────────────────── */
+        main {
+            flex: 1;
+            padding: 18px 28px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .grid-container {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-rows: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+            height: 100%;
+            transition: opacity 0.25s ease-in-out, transform 0.25s ease-in-out;
+        }
+
+        .grid-container.fade-out {
+            opacity: 0;
+            transform: scale(0.98);
+        }
+
+        /* ─── DENSIDAD Y ESCALADO DINÁMICO DE CUADRÍCULA ─── */
+        .density-compact .grid-container {
+            gap: 10px;
+        }
+        .density-compact .tv-card {
+            padding: 10px 14px;
+            border-radius: 10px;
+        }
+        .density-compact .tenant-name {
+            font-size: 11px;
+            max-width: 65%;
+        }
+        .density-compact .badge-severity {
+            font-size: 10px;
+            padding: 2px 7px;
+        }
+        .density-compact .machine-title {
+            font-size: 16px;
+            margin-bottom: 2px;
+        }
+        .density-compact .issue-title {
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+        .density-compact .issue-desc {
+            font-size: 11px;
+            line-height: 1.25;
+            -webkit-line-clamp: 2;
+        }
+        .density-compact .card-bottom {
+            padding-top: 6px;
+            margin-top: 6px;
+        }
+        .density-compact .meta-lbl {
+            font-size: 9px;
+        }
+        .density-compact .meta-val {
+            font-size: 11px;
+        }
+
+        .density-comfortable .grid-container {
+            gap: 20px;
+        }
+        .density-comfortable .tv-card {
+            padding: 22px 26px;
+            border-radius: 16px;
+        }
+        .density-comfortable .tenant-name {
+            font-size: 14px;
+        }
+        .density-comfortable .badge-severity {
+            font-size: 12px;
+            padding: 4px 12px;
+        }
+        .density-comfortable .machine-title {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        .density-comfortable .issue-title {
+            font-size: 14px;
+            margin-bottom: 6px;
+        }
+        .density-comfortable .issue-desc {
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .density-comfortable .meta-lbl {
+            font-size: 11px;
+        }
+        .density-comfortable .meta-val {
+            font-size: 13px;
+        }
+
+        .btn-grid-preset {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #cbd5e1;
+            padding: 6px 4px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: center;
+        }
+        .btn-grid-preset:hover {
+            background: rgba(56, 189, 248, 0.15);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        .btn-grid-preset.active {
+            background: var(--accent);
+            color: #0b1120;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        /* ─── MONITOR CARD ──────────────────────────────────────────────────────── */
+        .tv-card {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            outline: none;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+
+        .tv-card:hover, .tv-card:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow), 0 8px 24px rgba(0, 0, 0, 0.4);
+            transform: translateY(-2px) scale(1.01);
+            background: var(--surface-hover);
+            z-index: 5;
+        }
+
+        .tv-card.crit {
+            border-left: 6px solid var(--crit);
+        }
+        .tv-card.warn {
+            border-left: 6px solid var(--warn);
+        }
+        .tv-card.ok {
+            border-left: 6px solid var(--ok);
+        }
+
+        .card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .tenant-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 70%;
+        }
+
+        .badge-severity {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 6px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .badge-severity.badge-crit {
+            background: var(--crit-bg);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+        .badge-severity.badge-warn {
+            background: var(--warn-bg);
+            color: #fde68a;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+        }
+        .badge-severity.badge-ok {
+            background: var(--ok-bg);
+            color: #86efac;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+
+        .card-center {
+            margin: 6px 0;
+        }
+
+        .machine-title {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--text-main);
+            letter-spacing: -0.3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 4px;
+        }
+
+        .issue-title {
+            font-size: 14px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .tv-card.crit .issue-title { color: #f87171; }
+        .tv-card.warn .issue-title { color: #fbbf24; }
+        .tv-card.ok .issue-title { color: #34d399; }
+
+        .issue-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 3px;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .card-bottom {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+        }
+
+        .meta-col {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .meta-lbl {
+            font-size: 10px;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .meta-val {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* ─── FOOTER BAR (REMOTE CONTROL GUIDE & STATUS) ────────────────────────── */
+        footer {
+            height: 44px;
+            padding: 0 28px;
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .remote-guide {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .key-badge {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-weight: 700;
+            font-size: 10px;
+            margin-right: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .footer-sync {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* ─── FULLSCREEN INCIDENT TAKEOVER OVERLAY ──────────────────────────────── */
+        #incident-takeover {
+            position: fixed;
+            inset: 0;
+            background: rgba(7, 11, 20, 0.94);
+            backdrop-filter: blur(12px);
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            animation: fadeInTakeover 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeInTakeover {
+            from { opacity: 0; transform: scale(1.04); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .takeover-box {
+            width: 100%;
+            max-width: 960px;
+            background: linear-gradient(145deg, #18090d, #2d0b13);
+            border: 2px solid #ef4444;
+            box-shadow: 0 0 50px rgba(239, 68, 68, 0.4), inset 0 0 30px rgba(239, 68, 68, 0.2);
+            border-radius: 20px;
+            padding: 36px 42px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            animation: pulseTakeoverBox 2s infinite alternate;
+        }
+        @keyframes pulseTakeoverBox {
+            0% { box-shadow: 0 0 30px rgba(239, 68, 68, 0.3); }
+            100% { box-shadow: 0 0 60px rgba(239, 68, 68, 0.6); }
+        }
+
+        .takeover-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(239, 68, 68, 0.3);
+            padding-bottom: 20px;
+            margin-bottom: 24px;
+        }
+
+        .takeover-alert-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: #ef4444;
+            color: #fff;
+            padding: 6px 16px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .takeover-timer {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 15px;
+            font-weight: 700;
+            color: #fca5a5;
+        }
+
+        .takeover-body {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .takeover-tenant {
+            font-size: 16px;
+            font-weight: 700;
+            color: #38bdf8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .takeover-machine {
+            font-size: 40px;
+            font-weight: 900;
+            color: #fff;
+            line-height: 1.1;
+        }
+
+        .takeover-title {
+            font-size: 24px;
+            font-weight: 800;
+            color: #ef4444;
+            margin-top: 4px;
+        }
+
+        .takeover-desc {
+            font-size: 18px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 16px 20px;
+            border-radius: 10px;
+            border-left: 4px solid #ef4444;
+        }
+
+        .takeover-footer {
+            margin-top: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 14px;
+            color: #94a3b8;
+        }
+
+        /* ─── RECOVERY & ALERT TOASTS ───────────────────────────────────────────── */
+        #toast-container {
+            position: fixed;
+            bottom: 60px;
+            right: 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 1500;
+            pointer-events: none;
+        }
+
+        .tv-toast {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            animation: slideInToast 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            max-width: 450px;
+            pointer-events: auto;
+        }
+        @keyframes slideInToast {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .tv-toast.toast-recovery {
+            border-left: 5px solid var(--ok);
+            background: linear-gradient(135deg, #062b1e, #0c1427);
+        }
+        .tv-toast.toast-warn {
+            border-left: 5px solid var(--warn);
+        }
+
+        /* ─── SETTINGS DRAWER ───────────────────────────────────────────────────── */
+        #settings-drawer {
+            position: fixed;
+            top: 0;
+            right: -420px;
+            width: 420px;
+            height: 100vh;
+            background: var(--surface);
+            border-left: 1px solid var(--border);
+            z-index: 2500;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.7);
+            transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            padding: 30px 28px;
+            display: flex;
+            flex-direction: column;
+        }
+        #settings-drawer.open {
+            right: 0;
+        }
+
+        .drawer-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 16px;
+            margin-bottom: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .form-control {
+            background: var(--surface-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        .form-control:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-glow);
+        }
+
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; inset: 0;
+            background-color: var(--border);
+            transition: .2s; border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 18px; width: 18px;
+            left: 3px; bottom: 3px; background-color: white;
+            transition: .2s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        .btn-save-settings {
+            margin-top: auto;
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #fff;
+            border: none;
+            padding: 14px;
+            border-radius: 10px;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+        }
+
+        /* ─── CARD DETAIL MODAL ─────────────────────────────────────────────────── */
+        #card-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 2200;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+        }
+        .modal-card-box {
+            background: var(--surface-card);
+            border: 1px solid var(--border-highlight);
+            border-radius: 16px;
+            width: 100%;
+            max-width: 680px;
+            padding: 28px 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ─── BANNER DE DESCONEXIÓN / DATOS DESACTUALIZADOS ────────────────── -->
+    <div id="connection-banner">
+        <i class="fas fa-triangle-exclamation" style="margin-right:8px;"></i>
+        <span id="connection-banner-text">CONEXIÓN PERDIDA CON EL SERVIDOR — MOSTRANDO ÚLTIMO ESTADO CONOCIDO</span>
+    </div>
+
+    <!-- ─── HEADER ──────────────────────────────────────────────────────── -->
+    <header>
+        <div class="header-left">
+            <img src="/backupcode_logo.png" alt="BACKUPCODE" class="logo-img" onerror="this.style.display='none'">
+            <div class="title-block">
+                <div class="system-title">
+                    <span>BACKUPCODE</span>
+                    <span class="tv-badge">MODO TV</span>
+                </div>
+                <div class="screen-name-tag">
+                    <i class="fas fa-tv" style="color:var(--accent);"></i>
+                    <span id="screen-name-label">NOC Central - Philco ATV20</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="header-center">
+            <div class="rotation-indicator">
+                <div class="page-counter">
+                    <i class="fas fa-layer-group" style="color:var(--accent);font-size:12px;"></i>
+                    <span id="page-indicator">Página 1 de 1</span>
+                    <span id="pause-status" style="display:none;color:#fbbf24;font-size:11px;margin-left:6px;"><i class="fas fa-pause"></i> PAUSADO</span>
+                </div>
+                <div class="countdown-bar-wrap">
+                    <div class="countdown-bar-fill" id="rotation-progress"></div>
+                </div>
+            </div>
+
+            <div class="status-pill" id="system-status-pill">
+                <span class="dot-pulse" id="status-dot"></span>
+                <span id="status-text">Sincronizado</span>
+            </div>
+        </div>
+
+        <div class="header-right">
+            <div>
+                <div class="clock-display" id="tv-clock">--:--:--</div>
+                <div class="date-display" id="tv-date">Cargando...</div>
+            </div>
+
+            <div class="control-btns">
+                <button class="btn-tv-ctrl" id="btn-toggle-layout" title="Cambiar Columnas y Filas (Tecla G)" style="width:auto;padding:0 10px;gap:5px;">
+                    <i class="fas fa-table-cells"></i> <span id="header-grid-label" style="font-size:11px;font-weight:800;">3x2</span>
+                </button>
+                <button class="btn-tv-ctrl" id="btn-manage-machines" title="Seleccionar Equipos para TV (Tecla E)">
+                    <i class="fas fa-list-check"></i>
+                </button>
+                <button class="btn-tv-ctrl" id="btn-pause-rotation" title="Pausar / Reanudar Rotación (Espacio / OK)">
+                    <i class="fas fa-pause" id="icon-pause-btn"></i>
+                </button>
+                <button class="btn-tv-ctrl" id="btn-toggle-sound" title="Sonido Alertas (Tecla M)">
+                    <i class="fas fa-volume-xmark" id="icon-sound-btn"></i>
+                </button>
+                <button class="btn-tv-ctrl" id="btn-open-settings" title="Configuración Pantalla (Tecla S)">
+                    <i class="fas fa-gear"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ─── KPI STRIP ───────────────────────────────────────────────────── -->
+    <div class="kpi-strip">
+        <div class="kpi-card" id="kpi-card-total">
+            <div class="kpi-info">
+                <span class="kpi-label">Total Equipos</span>
+                <span class="kpi-val" id="kpi-total">0</span>
+            </div>
+            <i class="fas fa-server kpi-icon"></i>
+        </div>
+
+        <div class="kpi-card kpi-crit" id="kpi-card-crit">
+            <div class="kpi-info">
+                <span class="kpi-label">Críticos</span>
+                <span class="kpi-val" id="kpi-crit">0</span>
+            </div>
+            <i class="fas fa-circle-exclamation kpi-icon" style="color:var(--crit);"></i>
+        </div>
+
+        <div class="kpi-card kpi-warn" id="kpi-card-warn">
+            <div class="kpi-info">
+                <span class="kpi-label">Advertencias</span>
+                <span class="kpi-val" id="kpi-warn">0</span>
+            </div>
+            <i class="fas fa-triangle-exclamation kpi-icon" style="color:var(--warn);"></i>
+        </div>
+
+        <div class="kpi-card kpi-ok" id="kpi-card-ok">
+            <div class="kpi-info">
+                <span class="kpi-label">Respaldos OK</span>
+                <span class="kpi-val" id="kpi-ok">0</span>
+            </div>
+            <i class="fas fa-shield-check kpi-icon" style="color:var(--ok);"></i>
+        </div>
+
+        <div class="kpi-card kpi-sec" id="kpi-card-sec">
+            <div class="kpi-info">
+                <span class="kpi-label">Amenazas Seguridad</span>
+                <span class="kpi-val" id="kpi-sec">0</span>
+            </div>
+            <i class="fas fa-shield-virus kpi-icon" style="color:#a78bfa;"></i>
+        </div>
+    </div>
+
+    <!-- ─── MAIN GRID AREA (6 CARDS PER PAGE - ZERO SCROLL) ─────────────── -->
+    <main>
+        <div class="grid-container" id="cards-grid">
+            <!-- Renderizado dinámico de tarjetas -->
+        </div>
+    </main>
+
+    <!-- ─── FOOTER BAR (REMOTE CONTROL GUIDE) ───────────────────────────── -->
+    <footer>
+        <div class="remote-guide">
+            <span><span class="key-badge">◄ / ►</span> Cambiar Página</span>
+            <span><span class="key-badge">▲ / ▼</span> Navegar</span>
+            <span><span class="key-badge">OK</span> Detalles / Pausa</span>
+            <span><span class="key-badge">M</span> Audio</span>
+            <span><span class="key-badge">S</span> Ajustes</span>
+            <span><span class="key-badge">E</span> Equipos TV</span>
+        </div>
+
+        <div class="footer-sync">
+            <i class="fas fa-rotate" style="font-size:11px;color:var(--accent);"></i>
+            <span id="footer-sync-time">Última actualización: --:--:--</span>
+        </div>
+    </footer>
+
+    <!-- ─── FULLSCREEN INCIDENT TAKEOVER OVERLAY ────────────────────────── -->
+    <div id="incident-takeover">
+        <div class="takeover-box">
+            <div class="takeover-header">
+                <div class="takeover-alert-pill">
+                    <i class="fas fa-radiation fa-spin" style="--fa-animation-duration: 3s;"></i>
+                    <span id="takeover-badge-text">INCIDENTE CRÍTICO EN CURSO</span>
+                </div>
+                <div class="takeover-timer" id="takeover-timer">Reanudando rotación en 12s</div>
+            </div>
+            <div class="takeover-body">
+                <div class="takeover-tenant" id="takeover-tenant">CLIENTE</div>
+                <div class="takeover-machine" id="takeover-machine">EQUIPO</div>
+                <div class="takeover-title" id="takeover-title">Título del Problema</div>
+                <div class="takeover-desc" id="takeover-desc">Detalles del incidente y telemetría de Acronis...</div>
+            </div>
+            <div class="takeover-footer">
+                <span id="takeover-time"><i class="fas fa-clock" style="margin-right:6px;"></i> Detectado: --:--</span>
+                <span>Presione <span class="key-badge">OK</span> en el control remoto para cerrar</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── TOASTS CONTAINER ────────────────────────────────────────────── -->
+    <div id="toast-container"></div>
+
+    <!-- ─── SETTINGS DRAWER ─────────────────────────────────────────────── -->
+    <div id="settings-drawer">
+        <div class="drawer-header">
+            <div style="font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px;">
+                <i class="fas fa-sliders" style="color:var(--accent);"></i> Configuración de Pantalla TV
+            </div>
+            <button class="btn-tv-ctrl" id="btn-close-settings" style="width:32px;height:32px;"><i class="fas fa-xmark"></i></button>
+        </div>
+
+        <div class="form-group">
+            <label>Nombre de Pantalla</label>
+            <input type="text" id="setting-screen-name" class="form-control" placeholder="Ej: TV NOC 1 - Philco ATV20">
+        </div>
+
+        <div class="form-group" style="background:rgba(255,255,255,0.03);padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <label style="margin-bottom:0;font-weight:700;display:flex;align-items:center;gap:6px;">
+                    <i class="fas fa-table-cells" style="color:var(--accent);"></i> Distribución de Cuadrícula
+                </label>
+                <span id="grid-summary-badge" style="font-size:11px;font-weight:800;background:rgba(56,189,248,0.18);color:var(--accent);padding:2px 8px;border-radius:6px;">3x2 (6 equipos)</span>
+            </div>
+
+            <!-- Presets rápidos -->
+            <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:10px;">
+                <button type="button" class="btn-grid-preset" data-cols="3" data-rows="2">3x2 (6)</button>
+                <button type="button" class="btn-grid-preset" data-cols="3" data-rows="3">3x3 (9)</button>
+                <button type="button" class="btn-grid-preset" data-cols="4" data-rows="2">4x2 (8)</button>
+                <button type="button" class="btn-grid-preset" data-cols="4" data-rows="3">4x3 (12)</button>
+                <button type="button" class="btn-grid-preset" data-cols="2" data-rows="2">2x2 (4)</button>
+                <button type="button" class="btn-grid-preset" data-cols="5" data-rows="2">5x2 (10)</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                    <label style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Columnas</label>
+                    <select id="setting-grid-cols" class="form-control">
+                        <option value="2">2 Columnas</option>
+                        <option value="3" selected>3 Columnas</option>
+                        <option value="4">4 Columnas</option>
+                        <option value="5">5 Columnas</option>
+                        <option value="6">6 Columnas</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Filas</label>
+                    <select id="setting-grid-rows" class="form-control">
+                        <option value="1">1 Fila</option>
+                        <option value="2" selected>2 Filas</option>
+                        <option value="3">3 Filas</option>
+                        <option value="4">4 Filas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="margin-top:10px;">
+                <label style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Densidad / Tamaño de Cajas</label>
+                <select id="setting-grid-density" class="form-control">
+                    <option value="auto" selected>Automática (Ajuste óptimo)</option>
+                    <option value="comfortable">Cómoda (Texto grande)</option>
+                    <option value="compact">Compacta (Más datos)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Intervalo de Rotación (Segundos)</label>
+            <select id="setting-rotation-interval" class="form-control">
+                <option value="10">10 Segundos</option>
+                <option value="15" selected>15 Segundos (Recomendado)</option>
+                <option value="25">25 Segundos</option>
+                <option value="45">45 Segundos</option>
+                <option value="60">60 Segundos</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Filtro de Equipos en Rotación</label>
+            <select id="setting-filter-mode" class="form-control">
+                <option value="all" selected>Todos los equipos (Prioridad a incidentes)</option>
+                <option value="incidents_only">Solo Incidentes (Críticos y Advertencias)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Severidad Mínima que Interrumpe Pantalla</label>
+            <select id="setting-interrupt-sev" class="form-control">
+                <option value="critical" selected>Solo Incidentes Críticos y Ransomware</option>
+                <option value="warning">Críticos y Advertencias Severas</option>
+            </select>
+        </div>
+
+        <div class="toggle-row">
+            <div>
+                <div style="font-weight:700;font-size:13px;">Sonido de Alertas</div>
+                <div style="font-size:11px;color:var(--text-muted);">Tono audible sintetizado para incidentes</div>
+            </div>
+            <label class="toggle-switch">
+                <input type="checkbox" id="setting-audio-toggle">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div style="margin-top:14px;">
+            <button type="button" id="btn-open-selection-modal" class="btn-tv-ctrl" style="width:100%;height:42px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.4);color:var(--accent);">
+                <i class="fas fa-list-check"></i> Seleccionar Equipos para TV
+            </button>
+        </div>
+
+        <div style="margin-top:10px;">
+            <button type="button" id="btn-test-sound" class="btn-tv-ctrl" style="width:100%;height:38px;font-size:12px;font-weight:700;">
+                <i class="fas fa-volume-high" style="margin-right:6px;"></i> Probar Tono de Alerta
+            </button>
+        </div>
+
+        <button class="btn-save-settings" id="btn-save-tv-settings">
+            <i class="fas fa-floppy-disk" style="margin-right:8px;"></i> Guardar Configuración
+        </button>
+    </div>
+
+    <!-- ─── CARD DETAIL MODAL ───────────────────────────────────────────── -->
+    <div id="card-modal" onclick="if(event.target===this) closeCardModal();">
+        <div class="modal-card-box">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                <div>
+                    <span id="modal-tenant" style="color:var(--accent);font-size:13px;font-weight:700;text-transform:uppercase;">CLIENTE</span>
+                    <h2 id="modal-machine" style="font-size:24px;font-weight:800;color:#fff;margin-top:4px;">HOST</h2>
+                </div>
+                <span id="modal-badge" class="badge-severity">ESTADO</span>
+            </div>
+            <div id="modal-issue-box" style="background:var(--surface);padding:14px;border-radius:10px;border-left:4px solid var(--accent);">
+                <div id="modal-issue-title" style="font-weight:800;font-size:15px;margin-bottom:4px;">Problema</div>
+                <div id="modal-issue-desc" style="font-size:13px;color:var(--text-muted);line-height:1.4;">Detalles</div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+                <div><span style="color:var(--text-dim);font-weight:600;">Plan:</span> <span id="modal-plan" style="font-weight:700;">-</span></div>
+                <div><span style="color:var(--text-dim);font-weight:600;">Último Respaldo:</span> <span id="modal-last-backup" style="font-weight:700;">-</span></div>
+                <div><span style="color:var(--text-dim);font-weight:600;">Duración Incidente:</span> <span id="modal-duration" style="font-weight:700;">-</span></div>
+                <div><span style="color:var(--text-dim);font-weight:600;">CyberFit Score:</span> <span id="modal-cyberfit" style="font-weight:700;">-</span></div>
+            </div>
+            <div style="text-align:right;margin-top:10px;">
+                <button class="btn-tv-ctrl" onclick="closeCardModal();" style="width:auto;padding:8px 20px;font-size:13px;font-weight:700;display:inline-flex;gap:6px;">
+                    <i class="fas fa-check"></i> Cerrar (OK)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── MODAL SELECCIÓN DE EQUIPOS PARA MODO TV ─────────────────────── -->
+    <div id="tv-selection-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(10px);z-index:2300;display:none;align-items:center;justify-content:center;padding:24px;">
+        <div style="background:var(--surface);border:1px solid var(--border-highlight);border-radius:18px;width:100%;max-width:960px;height:86vh;display:flex;flex-direction:column;box-shadow:0 25px 50px rgba(0,0,0,0.8);overflow:hidden;">
+            <!-- Header modal -->
+            <div style="padding:18px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface-card);">
+                <div>
+                    <div style="font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px;">
+                        <i class="fas fa-list-check" style="color:var(--accent);"></i>
+                        <span>Equipos Monitoreados en Modo TV</span>
+                        <span id="sel-modal-count-badge" style="background:rgba(56,189,248,0.15);color:var(--accent);font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid rgba(56,189,248,0.3);">0 / 0 en TV</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">
+                        Marca o desmarca los equipos que deseas proyectar. Los no seleccionados se ignoran en las páginas y estadísticas del Modo TV.
+                    </div>
+                </div>
+                <button class="btn-tv-ctrl" onclick="closeTvSelectionModal();" style="width:36px;height:36px;"><i class="fas fa-xmark"></i></button>
+            </div>
+
+            <!-- Toolbar Filtros -->
+            <div style="padding:14px 24px;background:rgba(17,28,56,0.6);border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <div style="flex:1;min-width:200px;position:relative;">
+                    <i class="fas fa-search" style="position:absolute;left:12px;top:12px;color:var(--text-dim);font-size:13px;"></i>
+                    <input type="text" id="sel-search-input" class="form-control" placeholder="Buscar equipo o cliente..." style="padding-left:34px;width:100%;" oninput="applySelectionFilters()">
+                </div>
+                <select id="sel-tenant-filter" class="form-control" style="width:200px;" onchange="applySelectionFilters()">
+                    <option value="">Todos los Clientes</option>
+                </select>
+                <select id="sel-status-filter" class="form-control" style="width:150px;" onchange="applySelectionFilters()">
+                    <option value="all">Todos los estados</option>
+                    <option value="tv_only">Solo en TV</option>
+                    <option value="tv_excluded">Solo Excluidos</option>
+                    <option value="incidents">Solo Incidentes</option>
+                </select>
+                <div style="display:flex;gap:6px;">
+                    <button class="btn-tv-ctrl" onclick="bulkSetFilteredTv(true)" title="Marcar todos los filtrados para TV" style="width:auto;padding:0 12px;font-size:12px;font-weight:700;color:var(--ok);">
+                        <i class="fas fa-check-double" style="margin-right:4px;"></i> Marcar
+                    </button>
+                    <button class="btn-tv-ctrl" onclick="bulkSetFilteredTv(false)" title="Desmarcar todos los filtrados" style="width:auto;padding:0 12px;font-size:12px;font-weight:700;color:var(--crit);">
+                        <i class="fas fa-ban" style="margin-right:4px;"></i> Desmarcar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Lista de equipos scrolleable -->
+            <div id="sel-machines-list" style="flex:1;overflow-y:auto;padding:12px 24px;display:flex;flex-direction:column;gap:8px;">
+                <!-- Dinámico -->
+            </div>
+
+            <!-- Footer modal -->
+            <div style="padding:14px 24px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface-card);">
+                <div style="font-size:12px;color:var(--text-muted);" id="sel-modal-footer-stats">
+                    Cargando equipos...
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button class="btn-tv-ctrl" onclick="closeTvSelectionModal();" style="width:auto;padding:8px 18px;font-size:13px;font-weight:700;">
+                        Cerrar
+                    </button>
+                    <button class="btn-save-settings" onclick="saveTvSelectionAndRefresh();" style="margin-top:0;padding:8px 24px;font-size:13px;">
+                        <i class="fas fa-floppy-disk" style="margin-right:6px;"></i> Guardar Selección y Actualizar TV
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── JAVASCRIPT LOGIC ────────────────────────────────────────────── -->
+    <script>
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // CONFIGURACIÓN Y ESTADO DE LA PANTALLA
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        let tvConfig = {
+            screen_name: 'NOC Central - Philco ATV20',
+            rotation_interval: 15,
+            only_incidents: false,
+            min_interrupt_severity: 'critical',
+            takeover_duration: 12,
+            audio_enabled: false,
+            grid_columns: 3,
+            grid_rows: 2,
+            grid_density: 'auto',
+            cards_per_page: 6,
+            tenant_filter: '',
+            auto_refresh_seconds: 10
+        };
+
+        const GRID_PRESETS = [
+            { cols: 3, rows: 2, label: '3x2 (6 equipos)' },
+            { cols: 3, rows: 3, label: '3x3 (9 equipos)' },
+            { cols: 4, rows: 2, label: '4x2 (8 equipos)' },
+            { cols: 4, rows: 3, label: '4x3 (12 equipos)' },
+            { cols: 2, rows: 2, label: '2x2 (4 equipos)' },
+            { cols: 5, rows: 2, label: '5x2 (10 equipos)' },
+        ];
+
+        function applyGridLayout(cols, rows, density = 'auto', save = false) {
+            cols = parseInt(cols, 10) || 3;
+            rows = parseInt(rows, 10) || 2;
+            if (cols < 1) cols = 1;
+            if (rows < 1) rows = 1;
+
+            tvConfig.grid_columns = cols;
+            tvConfig.grid_rows = rows;
+            tvConfig.cards_per_page = cols * rows;
+            tvConfig.grid_density = density;
+
+            const grid = document.getElementById('cards-grid');
+            const mainEl = document.querySelector('main');
+            if (grid) {
+                grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+                grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+            }
+
+            // Densidad
+            let effectiveDensity = density;
+            if (effectiveDensity === 'auto') {
+                if (cols >= 4 || rows >= 3) {
+                    effectiveDensity = 'compact';
+                } else if (cols <= 2 && rows <= 2) {
+                    effectiveDensity = 'comfortable';
+                } else {
+                    effectiveDensity = 'normal';
+                }
+            }
+
+            if (mainEl) {
+                mainEl.classList.remove('density-compact', 'density-comfortable', 'density-normal');
+                mainEl.classList.add(`density-${effectiveDensity}`);
+            }
+
+            // Actualizar etiquetas en header y drawer
+            const headerLabel = document.getElementById('header-grid-label');
+            if (headerLabel) headerLabel.textContent = `${cols}x${rows}`;
+
+            const badge = document.getElementById('grid-summary-badge');
+            if (badge) badge.textContent = `${cols}x${rows} (${cols * rows} equipos)`;
+
+            const colSelect = document.getElementById('setting-grid-cols');
+            if (colSelect) colSelect.value = cols;
+
+            const rowSelect = document.getElementById('setting-grid-rows');
+            if (rowSelect) rowSelect.value = rows;
+
+            const denSelect = document.getElementById('setting-grid-density');
+            if (denSelect) denSelect.value = density;
+
+            // Marcar botón preset activo si coincide
+            document.querySelectorAll('.btn-grid-preset').forEach(btn => {
+                const bCols = parseInt(btn.dataset.cols, 10);
+                const bRows = parseInt(btn.dataset.rows, 10);
+                btn.classList.toggle('active', bCols === cols && bRows === rows);
+            });
+
+            // Recalcular paginación
+            if (machinesList && machinesList.length > 0) {
+                totalPages = Math.max(1, Math.ceil(machinesList.length / tvConfig.cards_per_page));
+                if (currentPage >= totalPages) currentPage = 0;
+                renderCurrentPage();
+            }
+
+            if (save) {
+                saveLocalPreferences();
+                saveTvConfigToServer();
+            }
+        }
+
+        function cycleGridLayout() {
+            const currentCols = tvConfig.grid_columns || 3;
+            const currentRows = tvConfig.grid_rows || 2;
+            let idx = GRID_PRESETS.findIndex(p => p.cols === currentCols && p.rows === currentRows);
+            let next = GRID_PRESETS[(idx + 1) % GRID_PRESETS.length];
+            applyGridLayout(next.cols, next.rows, tvConfig.grid_density || 'auto', true);
+            showToast('recovery', `Diseño: ${next.label}`, `Cuadrícula configurada en ${next.cols} columnas × ${next.rows} filas.`);
+        }
+
+        let rawTvData = null;
+        let machinesList = [];
+        let totalPages = 1;
+        let currentPage = 0;
+        let isPaused = false;
+        let rotationTimer = null;
+        let rotationProgress = 0;
+        let progressInterval = null;
+        let isTakeoverActive = false;
+        let takeoverTimeout = null;
+        let processedCriticalAlerts = new Set();
+        let lastServerResponseTime = Date.now();
+        let failedFetchCount = 0;
+        let focusedCardIndex = 0;
+
+        // Audio Context para sintetizador offline
+        let audioCtx = null;
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // INICIALIZACIÓN
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        document.addEventListener('DOMContentLoaded', async () => {
+            loadLocalPreferences();
+            setupClock();
+            setupRemoteNavigation();
+            setupControlButtons();
+
+            // Cargar configuración de servidor
+            await loadTvConfigFromServer();
+
+            // Primera carga de datos
+            await fetchTvData();
+
+            // Ciclos de sincronización y rotación
+            startRotation();
+            setInterval(fetchTvData, tvConfig.auto_refresh_seconds * 1000);
+            setInterval(checkConnectionHealth, 3000);
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // RELOJ Y FECHA
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function setupClock() {
+            const clockEl = document.getElementById('tv-clock');
+            const dateEl = document.getElementById('tv-date');
+            function update() {
+                const now = new Date();
+                const h = String(now.getHours()).padStart(2, '0');
+                const m = String(now.getMinutes()).padStart(2, '0');
+                const s = String(now.getSeconds()).padStart(2, '0');
+                if (clockEl) clockEl.textContent = `${h}:${m}:${s}`;
+                if (dateEl) {
+                    const opts = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+                    dateEl.textContent = now.toLocaleDateString('es-ES', opts).toUpperCase();
+                }
+            }
+            update();
+            setInterval(update, 1000);
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // CONSULTA DE DATOS A LA API (/api/tv/data)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function fetchTvData() {
+            try {
+                let url = `/api/tv/data?only_incidents=${tvConfig.only_incidents ? '1' : '0'}`;
+                if (tvConfig.tenant_filter) {
+                    url += `&tenant_id=${encodeURIComponent(tvConfig.tenant_filter)}`;
+                }
+
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+
+                if (json.ok && json.data) {
+                    lastServerResponseTime = Date.now();
+                    failedFetchCount = 0;
+                    rawTvData = json.data;
+                    updateHeaderStatus(true, rawTvData.is_stale, rawTvData.last_sync);
+                    updateKpis(rawTvData.stats);
+                    processRecoveries(rawTvData.recent_recoveries);
+                    checkCriticalEventsTakeover(rawTvData.critical_events);
+
+                    // Actualizar lista de equipos
+                    machinesList = rawTvData.machines || [];
+                    const perPage = tvConfig.cards_per_page || 6;
+                    totalPages = Math.max(1, Math.ceil(machinesList.length / perPage));
+
+                    if (currentPage >= totalPages) currentPage = 0;
+                    renderCurrentPage();
+                } else {
+                    throw new Error(json.error || 'Respuesta inválida');
+                }
+            } catch (err) {
+                console.warn('[TV] Error consultando backend:', err);
+                failedFetchCount++;
+                updateHeaderStatus(false, true, null);
+            }
+        }
+
+        function updateHeaderStatus(isOnline, isStale, lastSyncIso) {
+            const banner = document.getElementById('connection-banner');
+            const bannerText = document.getElementById('connection-banner-text');
+            const dot = document.getElementById('status-dot');
+            const statusText = document.getElementById('status-text');
+            const footerSync = document.getElementById('footer-sync-time');
+
+            if (!isOnline) {
+                if (banner) {
+                    banner.style.display = 'block';
+                    bannerText.textContent = `⚠️ CONEXIÓN PERDIDA CON EL SERVIDOR — MOSTRANDO ÚLTIMO ESTADO CONOCIDO (Reintentando...)`;
+                }
+                if (dot) {
+                    dot.style.background = '#ef4444';
+                    dot.style.boxShadow = '0 0 10px #ef4444';
+                }
+                if (statusText) statusText.textContent = 'Sin Conexión';
+                return;
+            }
+
+            if (isStale) {
+                if (banner) {
+                    banner.style.display = 'block';
+                    bannerText.textContent = `⚠️ TELEMETRÍA DESACTUALIZADA — POLLEO DE ACRONIS CON RETRASO`;
+                }
+                if (dot) {
+                    dot.style.background = '#f59e0b';
+                    dot.style.boxShadow = '0 0 10px #f59e0b';
+                }
+                if (statusText) statusText.textContent = 'Datos Antiguos';
+            } else {
+                if (banner) banner.style.display = 'none';
+                if (dot) {
+                    dot.style.background = '#10b981';
+                    dot.style.boxShadow = '0 0 10px #10b981';
+                }
+                if (statusText) statusText.textContent = 'Sincronizado';
+            }
+
+            if (lastSyncIso && footerSync) {
+                try {
+                    const d = new Date(lastSyncIso);
+                    footerSync.textContent = `Última sincronización: ${d.toLocaleTimeString()}`;
+                } catch(e) {}
+            }
+        }
+
+        function checkConnectionHealth() {
+            const diff = (Date.now() - lastServerResponseTime) / 1000;
+            if (diff > 25) {
+                updateHeaderStatus(false, true, null);
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // ACTUALIZACIÓN DE KPIS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function updateKpis(stats) {
+            if (!stats) return;
+            const totalEl = document.getElementById('kpi-total');
+            const critEl = document.getElementById('kpi-crit');
+            const warnEl = document.getElementById('kpi-warn');
+            const okEl = document.getElementById('kpi-ok');
+            const secEl = document.getElementById('kpi-sec');
+            const cardCrit = document.getElementById('kpi-card-crit');
+
+            if (totalEl) totalEl.textContent = stats.total_machines || 0;
+            if (critEl) critEl.textContent = stats.critical_count || 0;
+            if (warnEl) warnEl.textContent = stats.warning_count || 0;
+            if (okEl) okEl.textContent = stats.ok_count || 0;
+            if (secEl) secEl.textContent = stats.security_alerts_count || (stats.ransomware_count + stats.malware_count) || 0;
+
+            if (cardCrit) {
+                cardCrit.classList.toggle('pulse-crit', (stats.critical_count || 0) > 0);
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // RENDERIZADO DE PÁGINA ACTUAL (6 CARDS - SIN SCROLL)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function renderCurrentPage() {
+            const grid = document.getElementById('cards-grid');
+            const pageInd = document.getElementById('page-indicator');
+            if (!grid) return;
+
+            if (pageInd) {
+                pageInd.textContent = `Página ${currentPage + 1} de ${totalPages}`;
+            }
+
+            const perPage = tvConfig.cards_per_page || 6;
+            const start = currentPage * perPage;
+            const pageItems = machinesList.slice(start, start + perPage);
+
+            if (pageItems.length === 0) {
+                grid.innerHTML = `
+                <div style="grid-column: 1 / -1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--text-muted); gap:12px;">
+                    <i class="fas fa-circle-check" style="font-size:48px; color:var(--ok);"></i>
+                    <h3 style="font-size:22px; color:#fff;">Todos los sistemas operando normalmente</h3>
+                    <p style="font-size:14px;">No se registran incidentes activos para el filtro seleccionado.</p>
+                </div>`;
+                return;
+            }
+
+            let html = '';
+            pageItems.forEach((m, idx) => {
+                const prio = m.operational_priority || 'ok';
+                const badgeClass = prio === 'critical' ? 'badge-crit' : (prio === 'warning' ? 'badge-warn' : 'badge-ok');
+                const badgeText = prio === 'critical' ? 'CRÍTICO' : (prio === 'warning' ? 'ADVERTENCIA' : 'OK');
+                const cardBorderCls = prio === 'critical' ? 'crit' : (prio === 'warning' ? 'warn' : 'ok');
+
+                html += `
+                <div class="tv-card ${cardBorderCls}" tabindex="0" data-idx="${idx}" onclick="openCardModal('${m.vm_id}')">
+                    <div class="card-top">
+                        <div class="tenant-name" title="${escapeHtml(m.tenant_name)}">
+                            ${m.pinned ? '<i class="fas fa-thumbtack" style="margin-right:4px;color:#f59e0b;"></i>' : ''}
+                            ${escapeHtml(m.tenant_name)}
+                        </div>
+                        <span class="badge-severity ${badgeClass}">${badgeText}</span>
+                    </div>
+
+                    <div class="card-center">
+                        <div class="machine-title" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
+                        <div class="issue-title">
+                            <i class="fas ${prio === 'critical' ? 'fa-circle-xmark' : (prio === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check')}"></i>
+                            <span>${escapeHtml(m.issue_title)}</span>
+                        </div>
+                        <div class="issue-desc">${escapeHtml(m.issue_description)}</div>
+                    </div>
+
+                    <div class="card-bottom">
+                        <div class="meta-col">
+                            <span class="meta-lbl">Último Respaldo</span>
+                            <span class="meta-val" title="${m.last_backup_iso || 'Sin registro'}">${escapeHtml(m.last_backup_formatted)}</span>
+                        </div>
+                        <div class="meta-col" style="text-align:right;">
+                            <span class="meta-lbl">Duración</span>
+                            <span class="meta-val" style="color:${prio === 'critical' ? '#f87171' : (prio === 'warning' ? '#fbbf24' : 'var(--text-muted)')};">
+                                ${escapeHtml(m.incident_duration)}
+                            </span>
+                        </div>
+                    </div>
+                </div>`;
+            });
+
+            grid.innerHTML = html;
+
+            // Mantener foco si el usuario está navegando con D-Pad
+            const cards = grid.querySelectorAll('.tv-card');
+            if (cards.length > 0 && focusedCardIndex < cards.length) {
+                cards[focusedCardIndex].focus();
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // MOTOR DE ROTACIÓN AUTOMÁTICA
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function startRotation() {
+            if (rotationTimer) clearInterval(rotationTimer);
+            if (progressInterval) clearInterval(progressInterval);
+
+            const intervalSec = tvConfig.rotation_interval || 15;
+            const stepMs = 100;
+            let elapsedMs = 0;
+
+            const progressEl = document.getElementById('rotation-progress');
+
+            progressInterval = setInterval(() => {
+                if (isPaused || isTakeoverActive) return;
+
+                elapsedMs += stepMs;
+                const pct = Math.max(0, 100 - (elapsedMs / (intervalSec * 1000)) * 100);
+                if (progressEl) progressEl.style.width = `${pct}%`;
+
+                if (elapsedMs >= intervalSec * 1000) {
+                    elapsedMs = 0;
+                    nextPage();
+                }
+            }, stepMs);
+        }
+
+        function nextPage() {
+            if (totalPages <= 1) return;
+            const grid = document.getElementById('cards-grid');
+            if (grid) grid.classList.add('fade-out');
+
+            setTimeout(() => {
+                currentPage = (currentPage + 1) % totalPages;
+                focusedCardIndex = 0;
+                renderCurrentPage();
+                if (grid) grid.classList.remove('fade-out');
+            }, 250);
+        }
+
+        function prevPage() {
+            if (totalPages <= 1) return;
+            const grid = document.getElementById('cards-grid');
+            if (grid) grid.classList.add('fade-out');
+
+            setTimeout(() => {
+                currentPage = (currentPage - 1 + totalPages) % totalPages;
+                focusedCardIndex = 0;
+                renderCurrentPage();
+                if (grid) grid.classList.remove('fade-out');
+            }, 250);
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            const pauseEl = document.getElementById('pause-status');
+            const iconPause = document.getElementById('icon-pause-btn');
+            const btnPause = document.getElementById('btn-pause-rotation');
+
+            if (pauseEl) pauseEl.style.display = isPaused ? 'inline-flex' : 'none';
+            if (iconPause) iconPause.className = isPaused ? 'fas fa-play' : 'fas fa-pause';
+            if (btnPause) btnPause.classList.toggle('active', isPaused);
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // INTERRUPCIÓN DE ROTACIÓN (INCIDENT TAKEOVER OVERLAY)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function checkCriticalEventsTakeover(criticalEvents) {
+            if (!criticalEvents || criticalEvents.length === 0 || isTakeoverActive) return;
+
+            // Buscar un evento crítico nuevo que no haya sido disparado recientemente
+            const pending = criticalEvents.find(ev => !processedCriticalAlerts.has(ev.id));
+            if (!pending) return;
+
+            // Marcar como procesado con límite de memoria
+            processedCriticalAlerts.add(pending.id);
+            if (processedCriticalAlerts.size > 200) {
+                const first = processedCriticalAlerts.values().next().value;
+                processedCriticalAlerts.delete(first);
+            }
+
+            // Disparar pantalla de incidente crítico
+            triggerIncidentTakeover(pending);
+        }
+
+        function triggerIncidentTakeover(ev) {
+            isTakeoverActive = true;
+            const overlay = document.getElementById('incident-takeover');
+            const tenantEl = document.getElementById('takeover-tenant');
+            const machEl = document.getElementById('takeover-machine');
+            const titleEl = document.getElementById('takeover-title');
+            const descEl = document.getElementById('takeover-desc');
+            const timerEl = document.getElementById('takeover-timer');
+            const timeEl = document.getElementById('takeover-time');
+
+            if (tenantEl) tenantEl.textContent = ev.tenant_name || 'CLIENTE';
+            if (machEl) machEl.textContent = ev.machine_name || 'EQUIPO';
+            if (titleEl) titleEl.textContent = ev.title || 'INCIDENTE CRÍTICO';
+            if (descEl) descEl.textContent = ev.details || 'Fallo detectado por el motor de monitoreo Acronis.';
+            if (timeEl) {
+                const dt = ev.timestamp ? new Date(ev.timestamp) : new Date();
+                timeEl.innerHTML = `<i class="fas fa-clock" style="margin-right:6px;"></i> Detectado: ${dt.toLocaleTimeString()}`;
+            }
+
+            if (overlay) overlay.style.display = 'flex';
+
+            // Reproducir sonido si está habilitado
+            playAlertSound('critical');
+
+            // Temporizador de duración de interrupción
+            let secondsLeft = tvConfig.takeover_duration || 12;
+            if (timerEl) timerEl.textContent = `Reanudando rotación en ${secondsLeft}s`;
+
+            if (takeoverTimeout) clearInterval(takeoverTimeout);
+            takeoverTimeout = setInterval(() => {
+                secondsLeft--;
+                if (timerEl) timerEl.textContent = `Reanudando rotación en ${secondsLeft}s`;
+                if (secondsLeft <= 0) {
+                    dismissTakeover();
+                }
+            }, 1000);
+        }
+
+        function dismissTakeover() {
+            if (takeoverTimeout) clearInterval(takeoverTimeout);
+            const overlay = document.getElementById('incident-takeover');
+            if (overlay) overlay.style.display = 'none';
+            isTakeoverActive = false;
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // RECUPERACIONES Y AVISOS LATERALES (TOASTS)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        const shownRecoveries = new Set();
+        function processRecoveries(recoveries) {
+            if (!recoveries || recoveries.length === 0) return;
+            recoveries.forEach(rec => {
+                const key = `${rec.vm_id}_${rec.alert_type}_${rec.resolved_at}`;
+                if (!shownRecoveries.has(key)) {
+                    shownRecoveries.add(key);
+                    showToast('recovery', `✅ EQUIPO RECUPERADO: ${rec.vm_name}`, `${rec.tenant_name} — Estado normalizado.`);
+                    playAlertSound('recovery');
+                }
+            });
+        }
+
+        function showToast(type, title, message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const toast = document.createElement('div');
+            toast.className = `tv-toast ${type === 'recovery' ? 'toast-recovery' : 'toast-warn'}`;
+            toast.innerHTML = `
+                <i class="fas ${type === 'recovery' ? 'fa-circle-check' : 'fa-triangle-exclamation'}" style="font-size:22px;color:${type === 'recovery' ? 'var(--ok)' : 'var(--warn)'};"></i>
+                <div>
+                    <div style="font-weight:800;font-size:13px;color:#fff;">${escapeHtml(title)}</div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(message)}</div>
+                </div>`;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.4s';
+                setTimeout(() => toast.remove(), 400);
+            }, 8000);
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // SINTETIZADOR DE AUDIO OFFLINE (WEB AUDIO API)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function playAlertSound(type = 'critical') {
+            if (!tvConfig.audio_enabled) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'critical') {
+                    // Tono doble de urgencia
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(880, now);
+                    osc.frequency.setValueAtTime(440, now + 0.15);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } else if (type === 'recovery') {
+                    // Tono armónico ascendente
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.12); // E5
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (e) {
+                console.warn('[TV] Error reproduciendo audio:', e);
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // NAVEGACIÓN CON CONTROL REMOTO (PHILCO ATV20 / ANDROID TV)
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function setupRemoteNavigation() {
+            window.addEventListener('keydown', (e) => {
+                // Si el takeover está activo, cualquier tecla lo cierra
+                if (isTakeoverActive) {
+                    if (e.key === 'Enter' || e.key === 'Escape' || e.keyCode === 13) {
+                        e.preventDefault();
+                        dismissTakeover();
+                        return;
+                    }
+                }
+
+                // Si el modal de detalle está abierto
+                const modal = document.getElementById('card-modal');
+                if (modal && modal.style.display === 'flex') {
+                    if (e.key === 'Enter' || e.key === 'Escape' || e.keyCode === 13) {
+                        e.preventDefault();
+                        closeCardModal();
+                        return;
+                    }
+                }
+
+                // Controles principales del control remoto
+                switch(e.key) {
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        navigateGrid(1, 0);
+                        break;
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        navigateGrid(-1, 0);
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        navigateGrid(0, 1);
+                        break;
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        navigateGrid(0, -1);
+                        break;
+                    case 'Enter':
+                    case 'Select':
+                        e.preventDefault();
+                        handleSelectKey();
+                        break;
+                    case ' ': // Espacio
+                        e.preventDefault();
+                        togglePause();
+                        break;
+                    case 'm':
+                    case 'M':
+                        e.preventDefault();
+                        toggleSoundSetting();
+                        break;
+                    case 's':
+                    case 'S':
+                        e.preventDefault();
+                        toggleSettingsDrawer();
+                        break;
+                    case 'e':
+                    case 'E':
+                        e.preventDefault();
+                        toggleTvSelectionModal();
+                        break;
+                    case 'g':
+                    case 'G':
+                        e.preventDefault();
+                        cycleGridLayout();
+                        break;
+                    case 'Escape':
+                    case 'Back':
+                        e.preventDefault();
+                        closeAllDrawers();
+                        break;
+                }
+            });
+        }
+
+        function navigateGrid(dx, dy) {
+            const cards = document.querySelectorAll('.tv-card');
+            if (cards.length === 0) return;
+
+            // Grid dinámico de columnas y filas
+            const cols = tvConfig.grid_columns || 3;
+            const rows = tvConfig.grid_rows || 2;
+            let currentCol = focusedCardIndex % cols;
+            let currentRow = Math.floor(focusedCardIndex / cols);
+
+            let newCol = currentCol + dx;
+            let newRow = currentRow + dy;
+
+            // Cambio de página horizontal si se sale de los bordes
+            if (newCol >= cols) {
+                nextPage();
+                return;
+            } else if (newCol < 0) {
+                prevPage();
+                return;
+            }
+
+            if (newRow >= rows) newRow = rows - 1;
+            if (newRow < 0) newRow = 0;
+
+            let newIndex = newRow * cols + newCol;
+            if (newIndex >= cards.length) newIndex = cards.length - 1;
+
+            focusedCardIndex = newIndex;
+            cards[focusedCardIndex].focus();
+        }
+
+        function handleSelectKey() {
+            const activeEl = document.activeElement;
+            if (activeEl && activeEl.classList.contains('tv-card')) {
+                activeEl.click();
+            } else {
+                togglePause();
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // MODAL DE DETALLES DEL EQUIPO
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function openCardModal(vmId) {
+            const m = machinesList.find(x => x.vm_id === vmId);
+            if (!m) return;
+
+            const modal = document.getElementById('card-modal');
+            const tenantEl = document.getElementById('modal-tenant');
+            const machEl = document.getElementById('modal-machine');
+            const badgeEl = document.getElementById('modal-badge');
+            const titleEl = document.getElementById('modal-issue-title');
+            const descEl = document.getElementById('modal-issue-desc');
+            const planEl = document.getElementById('modal-plan');
+            const lastBEl = document.getElementById('modal-last-backup');
+            const durEl = document.getElementById('modal-duration');
+            const cfEl = document.getElementById('modal-cyberfit');
+
+            if (tenantEl) tenantEl.textContent = m.tenant_name;
+            if (machEl) machEl.textContent = m.name;
+            if (badgeEl) {
+                badgeEl.textContent = m.operational_priority.toUpperCase();
+                badgeEl.className = `badge-severity badge-${m.operational_priority === 'critical' ? 'crit' : (m.operational_priority === 'warning' ? 'warn' : 'ok')}`;
+            }
+            if (titleEl) titleEl.textContent = m.issue_title;
+            if (descEl) descEl.textContent = m.issue_description;
+            if (planEl) planEl.textContent = m.protection_plan;
+            if (lastBEl) lastBEl.textContent = m.last_backup_formatted;
+            if (durEl) durEl.textContent = m.incident_duration;
+            if (cfEl) cfEl.textContent = `${m.cyberfit_score}/600`;
+
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeCardModal() {
+            const modal = document.getElementById('card-modal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // PANEL DE CONFIGURACIÓN DE PANTALLA
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function setupControlButtons() {
+            document.getElementById('btn-pause-rotation')?.addEventListener('click', togglePause);
+            document.getElementById('btn-toggle-sound')?.addEventListener('click', toggleSoundSetting);
+            document.getElementById('btn-open-settings')?.addEventListener('click', toggleSettingsDrawer);
+            document.getElementById('btn-close-settings')?.addEventListener('click', toggleSettingsDrawer);
+            document.getElementById('btn-manage-machines')?.addEventListener('click', openTvSelectionModal);
+            document.getElementById('btn-open-selection-modal')?.addEventListener('click', () => {
+                toggleSettingsDrawer();
+                openTvSelectionModal();
+            });
+            document.getElementById('btn-save-tv-settings')?.addEventListener('click', saveTvSettings);
+            document.getElementById('btn-test-sound')?.addEventListener('click', () => {
+                tvConfig.audio_enabled = true;
+                playAlertSound('critical');
+            });
+
+            // Botón de alternar cuadrícula en cabecera
+            document.getElementById('btn-toggle-layout')?.addEventListener('click', cycleGridLayout);
+
+            // Botones de presets rápidos
+            document.querySelectorAll('.btn-grid-preset').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const c = parseInt(btn.dataset.cols, 10);
+                    const r = parseInt(btn.dataset.rows, 10);
+                    applyGridLayout(c, r, tvConfig.grid_density || 'auto', true);
+                    showToast('recovery', `Diseño ${c}x${r}`, `Cuadrícula configurada en ${c} columnas × ${r} filas.`);
+                });
+            });
+
+            // Cambios interactivos de selectores
+            document.getElementById('setting-grid-cols')?.addEventListener('change', (e) => {
+                const c = parseInt(e.target.value, 10);
+                const r = parseInt(document.getElementById('setting-grid-rows')?.value, 10) || 2;
+                applyGridLayout(c, r, document.getElementById('setting-grid-density')?.value || 'auto');
+            });
+
+            document.getElementById('setting-grid-rows')?.addEventListener('change', (e) => {
+                const r = parseInt(e.target.value, 10);
+                const c = parseInt(document.getElementById('setting-grid-cols')?.value, 10) || 3;
+                applyGridLayout(c, r, document.getElementById('setting-grid-density')?.value || 'auto');
+            });
+
+            document.getElementById('setting-grid-density')?.addEventListener('change', (e) => {
+                const den = e.target.value;
+                const c = parseInt(document.getElementById('setting-grid-cols')?.value, 10) || 3;
+                const r = parseInt(document.getElementById('setting-grid-rows')?.value, 10) || 2;
+                applyGridLayout(c, r, den);
+            });
+        }
+
+        function toggleSoundSetting() {
+            tvConfig.audio_enabled = !tvConfig.audio_enabled;
+            const iconSound = document.getElementById('icon-sound-btn');
+            const btnSound = document.getElementById('btn-toggle-sound');
+            const checkSound = document.getElementById('setting-audio-toggle');
+
+            if (iconSound) iconSound.className = tvConfig.audio_enabled ? 'fas fa-volume-high' : 'fas fa-volume-xmark';
+            if (btnSound) btnSound.classList.toggle('active', tvConfig.audio_enabled);
+            if (checkSound) checkSound.checked = tvConfig.audio_enabled;
+
+            saveLocalPreferences();
+            if (tvConfig.audio_enabled) playAlertSound('recovery');
+        }
+
+        function toggleSettingsDrawer() {
+            const drawer = document.getElementById('settings-drawer');
+            if (!drawer) return;
+            drawer.classList.toggle('open');
+            if (drawer.classList.contains('open')) {
+                // Rellenar formulario
+                document.getElementById('setting-screen-name').value = tvConfig.screen_name;
+                document.getElementById('setting-rotation-interval').value = tvConfig.rotation_interval;
+                document.getElementById('setting-filter-mode').value = tvConfig.only_incidents ? 'incidents_only' : 'all';
+                document.getElementById('setting-interrupt-sev').value = tvConfig.min_interrupt_severity;
+                document.getElementById('setting-audio-toggle').checked = tvConfig.audio_enabled;
+
+                if (document.getElementById('setting-grid-cols')) {
+                    document.getElementById('setting-grid-cols').value = tvConfig.grid_columns || 3;
+                }
+                if (document.getElementById('setting-grid-rows')) {
+                    document.getElementById('setting-grid-rows').value = tvConfig.grid_rows || 2;
+                }
+                if (document.getElementById('setting-grid-density')) {
+                    document.getElementById('setting-grid-density').value = tvConfig.grid_density || 'auto';
+                }
+                const badge = document.getElementById('grid-summary-badge');
+                if (badge) badge.textContent = `${tvConfig.grid_columns || 3}x${tvConfig.grid_rows || 2} (${(tvConfig.grid_columns || 3) * (tvConfig.grid_rows || 2)} equipos)`;
+            }
+        }
+
+        function closeAllDrawers() {
+            document.getElementById('settings-drawer')?.classList.remove('open');
+            closeCardModal();
+            closeTvSelectionModal();
+            dismissTakeover();
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // GESTIÓN DE SELECCIÓN DE EQUIPOS PARA MODO TV
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        let selectionInventory = [];
+        let selectionChanges = new Map();
+
+        async function openTvSelectionModal() {
+            const modal = document.getElementById('tv-selection-modal');
+            if (!modal) return;
+            modal.style.display = 'flex';
+            const listEl = document.getElementById('sel-machines-list');
+            if (listEl) {
+                listEl.innerHTML = `
+                    <div style="text-align:center;padding:50px;color:var(--text-muted);">
+                        <i class="fas fa-spinner fa-spin" style="font-size:28px;color:var(--accent);margin-bottom:12px;"></i>
+                        <p style="font-size:14px;">Cargando inventario de equipos...</p>
+                    </div>`;
+            }
+
+            try {
+                const res = await fetch('/api/tv/machines-selection');
+                const json = await res.json();
+                if (json.ok && json.data) {
+                    selectionInventory = json.data;
+                    selectionChanges.clear();
+                    populateSelectionTenantDropdown();
+                    applySelectionFilters();
+                } else {
+                    throw new Error(json.error || 'Error cargando equipos');
+                }
+            } catch (e) {
+                if (listEl) listEl.innerHTML = `<div style="text-align:center;padding:30px;color:var(--crit);"><p>Error: ${e.message}</p></div>`;
+            }
+        }
+
+        function closeTvSelectionModal() {
+            const modal = document.getElementById('tv-selection-modal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function toggleTvSelectionModal() {
+            const modal = document.getElementById('tv-selection-modal');
+            if (modal && modal.style.display === 'flex') {
+                closeTvSelectionModal();
+            } else {
+                openTvSelectionModal();
+            }
+        }
+
+        function populateSelectionTenantDropdown() {
+            const sel = document.getElementById('sel-tenant-filter');
+            if (!sel) return;
+            const tenants = Array.from(new Set(selectionInventory.map(m => m.tenant_name))).filter(Boolean).sort();
+            let opts = '<option value="">Todos los Clientes</option>';
+            tenants.forEach(t => {
+                opts += `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`;
+            });
+            sel.innerHTML = opts;
+        }
+
+        function applySelectionFilters() {
+            const search = (document.getElementById('sel-search-input')?.value || '').toLowerCase().trim();
+            const tenant = document.getElementById('sel-tenant-filter')?.value || '';
+            const statusFilt = document.getElementById('sel-status-filter')?.value || 'all';
+
+            const filtered = selectionInventory.filter(m => {
+                const currentTvVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
+
+                if (search) {
+                    const matchesName = (m.name || '').toLowerCase().includes(search);
+                    const matchesTenant = (m.tenant_name || '').toLowerCase().includes(search);
+                    if (!matchesName && !matchesTenant) return false;
+                }
+
+                if (tenant && m.tenant_name !== tenant) return false;
+
+                if (statusFilt === 'tv_only' && !currentTvVis) return false;
+                if (statusFilt === 'tv_excluded' && currentTvVis) return false;
+                if (statusFilt === 'incidents' && !['critical', 'warning'].includes((m.protection_status || '').toLowerCase())) return false;
+
+                return true;
+            });
+
+            renderSelectionList(filtered);
+        }
+
+        function renderSelectionList(items) {
+            const container = document.getElementById('sel-machines-list');
+            const badge = document.getElementById('sel-modal-count-badge');
+            const footerStats = document.getElementById('sel-modal-footer-stats');
+            if (!container) return;
+
+            let totalInTv = 0;
+            selectionInventory.forEach(m => {
+                const isVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
+                if (isVis) totalInTv++;
+            });
+
+            if (badge) badge.textContent = `${totalInTv} / ${selectionInventory.length} en TV`;
+            if (footerStats) footerStats.textContent = `Mostrando ${items.length} de ${selectionInventory.length} equipos (${selectionChanges.size} cambios pendientes)`;
+
+            if (items.length === 0) {
+                container.innerHTML = `<div style="text-align:center;padding:40px;color:var(--text-muted);font-size:14px;">No se encontraron equipos para el filtro ingresado.</div>`;
+                return;
+            }
+
+            let html = '';
+            items.forEach(m => {
+                const isVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
+                const pstatus = (m.protection_status || 'unknown').toLowerCase();
+                const badgeColor = pstatus === 'critical' ? 'var(--crit)' : (pstatus === 'warning' ? 'var(--warn)' : 'var(--ok)');
+                const badgeLabel = pstatus.toUpperCase();
+
+                html += `
+                <div onclick="toggleSelectionRow('${m.vm_id}')" style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:rgba(12,20,39,0.7);border:1px solid ${isVis ? 'rgba(56,189,248,0.35)' : 'var(--border)'};border-radius:10px;cursor:pointer;transition:all 0.15s;${isVis ? 'background:rgba(56,189,248,0.06);' : 'opacity:0.65;'}">
+                    <div style="display:flex;align-items:center;gap:14px;overflow:hidden;">
+                        <input type="checkbox" ${isVis ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectionRow('${m.vm_id}')" style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;">
+                        <div style="overflow:hidden;">
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <span style="font-weight:800;font-size:14px;color:#fff;">${escapeHtml(m.name)}</span>
+                                <span style="font-size:10px;padding:2px 7px;border-radius:4px;border:1px solid ${badgeColor};color:${badgeColor};font-weight:800;">${badgeLabel}</span>
+                            </div>
+                            <div style="font-size:11px;color:var(--text-muted);display:flex;gap:8px;margin-top:2px;">
+                                <span style="color:var(--accent);font-weight:700;">${escapeHtml(m.tenant_name)}</span>
+                                <span>•</span>
+                                <span>${escapeHtml(m.protection_plan || 'Sin Plan')}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <span style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;${isVis ? 'background:rgba(16,185,129,0.15);color:var(--ok);border:1px solid rgba(16,185,129,0.3);' : 'background:rgba(239,68,68,0.15);color:var(--crit);border:1px solid rgba(239,68,68,0.3);'}">
+                            ${isVis ? 'En Pantalla TV' : 'Excluido'}
+                        </span>
+                    </div>
+                </div>`;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function toggleSelectionRow(vmId) {
+            const currentVis = selectionChanges.has(vmId) ? selectionChanges.get(vmId) : (selectionInventory.find(x => x.vm_id === vmId)?.tv_visible !== 0);
+            selectionChanges.set(vmId, !currentVis);
+            applySelectionFilters();
+        }
+
+        function bulkSetFilteredTv(visible) {
+            const search = (document.getElementById('sel-search-input')?.value || '').toLowerCase().trim();
+            const tenant = document.getElementById('sel-tenant-filter')?.value || '';
+            const statusFilt = document.getElementById('sel-status-filter')?.value || 'all';
+
+            selectionInventory.forEach(m => {
+                const currentTvVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
+                let matches = true;
+
+                if (search) {
+                    const matchesName = (m.name || '').toLowerCase().includes(search);
+                    const matchesTenant = (m.tenant_name || '').toLowerCase().includes(search);
+                    if (!matchesName && !matchesTenant) matches = false;
+                }
+
+                if (tenant && m.tenant_name !== tenant) matches = false;
+
+                if (statusFilt === 'tv_only' && !currentTvVis) matches = false;
+                if (statusFilt === 'tv_excluded' && currentTvVis) matches = false;
+                if (statusFilt === 'incidents' && !['critical', 'warning'].includes((m.protection_status || '').toLowerCase())) matches = false;
+
+                if (matches) {
+                    selectionChanges.set(m.vm_id, visible);
+                }
+            });
+
+            applySelectionFilters();
+        }
+
+        async function saveTvSelectionAndRefresh() {
+            if (selectionChanges.size === 0) {
+                closeTvSelectionModal();
+                return;
+            }
+
+            const enabledIds = [];
+            const disabledIds = [];
+
+            selectionChanges.forEach((vis, vmId) => {
+                if (vis) enabledIds.push(vmId);
+                else disabledIds.push(vmId);
+            });
+
+            try {
+                if (enabledIds.length > 0) {
+                    await fetch('/api/tv/machines-selection', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ vm_ids: enabledIds, tv_visible: true })
+                    });
+                }
+                if (disabledIds.length > 0) {
+                    await fetch('/api/tv/machines-selection', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ vm_ids: disabledIds, tv_visible: false })
+                    });
+                }
+
+                // Actualizar inventario local
+                selectionInventory.forEach(m => {
+                    if (selectionChanges.has(m.vm_id)) {
+                        m.tv_visible = selectionChanges.get(m.vm_id) ? 1 : 0;
+                    }
+                });
+                selectionChanges.clear();
+
+                closeTvSelectionModal();
+                showToast('recovery', 'Selección de TV Actualizada', 'Los cambios se han aplicado inmediatamente a la pantalla.');
+                currentPage = 0;
+                await fetchTvData();
+            } catch (e) {
+                alert('Error al guardar la selección: ' + e.message);
+            }
+        }
+
+        async function saveTvSettings() {
+            tvConfig.screen_name = document.getElementById('setting-screen-name').value || 'NOC Central - Philco ATV20';
+            tvConfig.rotation_interval = parseInt(document.getElementById('setting-rotation-interval').value, 10) || 15;
+            tvConfig.only_incidents = document.getElementById('setting-filter-mode').value === 'incidents_only';
+            tvConfig.min_interrupt_severity = document.getElementById('setting-interrupt-sev').value;
+            tvConfig.audio_enabled = document.getElementById('setting-audio-toggle').checked;
+
+            const cols = parseInt(document.getElementById('setting-grid-cols')?.value, 10) || 3;
+            const rows = parseInt(document.getElementById('setting-grid-rows')?.value, 10) || 2;
+            const density = document.getElementById('setting-grid-density')?.value || 'auto';
+            applyGridLayout(cols, rows, density);
+
+            document.getElementById('screen-name-label').textContent = tvConfig.screen_name;
+
+            saveLocalPreferences();
+            await saveTvConfigToServer();
+
+            toggleSettingsDrawer();
+            startRotation();
+            fetchTvData();
+        }
+
+        function loadLocalPreferences() {
+            try {
+                const saved = localStorage.getItem('backupcode_tv_config');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    Object.assign(tvConfig, parsed);
+                }
+            } catch(e) {}
+
+            // Aplicar query params si vienen en la URL
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('screen')) tvConfig.screen_name = params.get('screen');
+            if (params.get('interval')) tvConfig.rotation_interval = parseInt(params.get('interval'), 10);
+            if (params.get('only_incidents')) tvConfig.only_incidents = params.get('only_incidents') === '1' || params.get('only_incidents') === 'true';
+            if (params.get('tenant')) tvConfig.tenant_filter = params.get('tenant');
+            if (params.get('cols')) tvConfig.grid_columns = parseInt(params.get('cols'), 10);
+            if (params.get('rows')) tvConfig.grid_rows = parseInt(params.get('rows'), 10);
+            if (params.get('density')) tvConfig.grid_density = params.get('density');
+
+            applyGridLayout(tvConfig.grid_columns || 3, tvConfig.grid_rows || 2, tvConfig.grid_density || 'auto');
+
+            const labelEl = document.getElementById('screen-name-label');
+            if (labelEl) labelEl.textContent = tvConfig.screen_name;
+        }
+
+        function saveLocalPreferences() {
+            try {
+                localStorage.setItem('backupcode_tv_config', JSON.stringify(tvConfig));
+            } catch(e) {}
+        }
+
+        async function loadTvConfigFromServer() {
+            try {
+                const res = await fetch('/api/tv/config');
+                const json = await res.json();
+                if (json.ok && json.data) {
+                    if (!localStorage.getItem('backupcode_tv_config')) {
+                        Object.assign(tvConfig, json.data);
+                        const labelEl = document.getElementById('screen-name-label');
+                        if (labelEl) labelEl.textContent = tvConfig.screen_name;
+                        applyGridLayout(tvConfig.grid_columns || 3, tvConfig.grid_rows || 2, tvConfig.grid_density || 'auto');
+                    }
+                }
+            } catch(e) {}
+        }
+
+        async function saveTvConfigToServer() {
+            try {
+                await fetch('/api/tv/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(tvConfig)
+                });
+            } catch(e) {}
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
