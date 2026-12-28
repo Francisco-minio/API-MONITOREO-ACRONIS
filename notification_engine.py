@@ -1814,13 +1814,30 @@ def generate_weekly_report_data(start_iso: str = None, end_iso: str = None, tena
         hs = hours_since(last_succ)
         score = int(m.get('cyberfit_score') or 0)
         p_status = (m.get('protection_status') or 'unknown').upper()
-        if p_status == 'OK' and hs is not None and hs >= 25:
+
+        # Respetar la programación real del plan (next_backup en el futuro = sin atraso)
+        nb_iso = m.get('next_backup')
+        schedule_in_future = False
+        if nb_iso:
+            try:
+                nb_dt = datetime.fromisoformat(nb_iso.replace('Z', '+00:00'))
+                if nb_dt > datetime.now(timezone.utc):
+                    schedule_in_future = True
+            except Exception:
+                pass
+
+        last_run_failed = bool(m.get('last_run_failed'))
+        if last_run_failed and p_status not in ('IN_PROGRESS', 'RUNNING'):
+            p_status = 'CRITICAL'
+        elif p_status == 'OK' and not schedule_in_future and hs is not None and hs >= 25:
             p_status = 'WARNING'
 
         # Evaluación de riesgos
-        if not last_succ:
+        if last_run_failed:
+            overdue_48h.append({'name': vm_name, 'tenant': tenant, 'hours': int(hs or 0), 'reason': 'Último intento de respaldo falló o no completó'})
+        elif not last_succ:
             no_history.append({'name': vm_name, 'tenant': tenant, 'reason': 'Sin respaldo histórico registrado'})
-        elif hs is not None:
+        elif not schedule_in_future and hs is not None:
             if hs >= 48:
                 overdue_48h.append({'name': vm_name, 'tenant': tenant, 'hours': int(hs), 'reason': f'Sin respaldo hace {int(hs)}h (>48h)'})
             elif hs >= 25:
@@ -1833,8 +1850,14 @@ def generate_weekly_report_data(start_iso: str = None, end_iso: str = None, tena
             low_cyberfit.append({'name': vm_name, 'tenant': tenant, 'score': score, 'reason': f'CyberFit Score bajo ({score}/{CYBERFIT_THR})'})
 
         # Estado de antigüedad
-        if hs is not None:
-            if hs < 24:
+        if last_run_failed:
+            age_str = f"Último intento falló ({int(hs)}h)" if hs is not None else "Último intento falló"
+            age_status = "crit"
+        elif hs is not None:
+            if schedule_in_future:
+                age_str = f"Hace {int(hs)}h (En prog.)"
+                age_status = "ok"
+            elif hs < 24:
                 age_str = f"Hace {int(hs)}h"
                 age_status = "ok"
             elif hs < 48:
@@ -1851,13 +1874,20 @@ def generate_weekly_report_data(start_iso: str = None, end_iso: str = None, tena
         dur_sec = m.get('latest_duration_seconds', 0)
         dur_str = format_duration_human(dur_sec) if dur_sec > 0 else "< 1 min"
 
-        # Tamaño Local (NTFS) vs Cloud
+        # Tamaño Local (NTFS) vs Cloud (usando destino resuelto por Policy Management v4 o heurística)
         loc_b = m.get('latest_local_bytes', 0)
         cld_b = m.get('latest_cloud_bytes', 0)
-        plan_str = plan.lower()
-
-        has_local_plan = any(k in plan_str for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local'))
-        has_cloud_plan = any(k in plan_str for k in ('cloud', 'acronis')) or (';' in plan_str and has_local_plan) or (not has_local_plan)
+        st_resolved = m.get('storage_target')
+        if st_resolved == 'hybrid':
+            has_local_plan, has_cloud_plan = True, True
+        elif st_resolved == 'local_ntfs':
+            has_local_plan, has_cloud_plan = True, False
+        elif st_resolved == 'cloud_acronis':
+            has_local_plan, has_cloud_plan = False, True
+        else:
+            plan_str = plan.lower()
+            has_local_plan = any(k in plan_str for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local'))
+            has_cloud_plan = any(k in plan_str for k in ('cloud', 'acronis')) or (';' in plan_str and has_local_plan) or (not has_local_plan)
 
         # Identificar si es una carga de base de datos o sub-recurso (ej. SQL Server)
         is_db_workload = '://' in vm_name.lower() or 'mssql' in vm_name.lower()

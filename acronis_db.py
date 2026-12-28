@@ -1417,12 +1417,28 @@ def get_backup_metrics(start_iso: str, end_iso: str, tenant_id: str = None, vm_i
                 """, (m['vm_id'], m['name'])).fetchone()
 
             plan_str = (m.get('protection_plan') or '').lower()
-            has_local_plan = any(k in plan_str for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local'))
-            has_cloud_plan = any(k in plan_str for k in ('cloud', 'acronis')) or (';' in plan_str and has_local_plan) or (not has_local_plan)
+            policy_targets = get_config('policy_storage_targets', {}) or {}
+            mapped_target = policy_targets.get(plan_str.strip())
+            has_local_plan = (mapped_target == 'local_ntfs') or any(k in plan_str for k in ('[local]', 'local', 'ntfs', 'smb', 'disco local', 'carpeta local'))
+            has_cloud_plan = (mapped_target == 'cloud_acronis') or any(k in plan_str for k in ('cloud', 'acronis')) or (';' in plan_str and has_local_plan) or (not has_local_plan)
 
             exec_target = latest_exec['storage_target'] if latest_exec and latest_exec['storage_target'] else None
             if exec_target == 'local_ntfs':
                 has_local_plan = True
+
+            # Detectar si el último intento programado falló (last_run > last_success_run)
+            lr_iso = m.get('last_backup_run')
+            ls_iso = m.get('last_backup_success')
+            last_run_failed = False
+            if lr_iso and (m.get('protection_status') or '').lower() not in ('in_progress', 'running'):
+                try:
+                    lr_dt = datetime.fromisoformat(lr_iso.replace('Z', '+00:00'))
+                    ls_dt = datetime.fromisoformat(ls_iso.replace('Z', '+00:00')) if ls_iso else None
+                    if ls_dt is None or lr_dt > ls_dt:
+                        last_run_failed = True
+                except Exception:
+                    pass
+            m['last_run_failed'] = last_run_failed
 
             if tot_b == 0 and not m.get('last_backup_success'):
                 raw_sz = 0
