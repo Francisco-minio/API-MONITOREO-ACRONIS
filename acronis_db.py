@@ -17,9 +17,11 @@ DB_PATH = os.getenv('DB_PATH', os.path.join(_DATA_DIR, 'acronis_monitor.db'))
 # ─────────────────────────── Conexión ──────────────────────────────────────
 
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")   # escrituras concurrentes
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -40,6 +42,7 @@ def init_db():
                 protection_status   TEXT,
                 cyberfit_score      INTEGER DEFAULT 0,
                 last_backup_success TEXT,
+                last_backup_run     TEXT,
                 next_backup         TEXT,
                 backup_size_gb      REAL DEFAULT 0,
                 last_antimalware    TEXT,
@@ -259,6 +262,11 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
+        try:
+            conn.execute("ALTER TABLE machines ADD COLUMN last_backup_run TEXT")
+        except sqlite3.OperationalError:
+            pass
+
         for col, col_type in [
             ("storage_target", "TEXT DEFAULT 'cloud_acronis'"),
             ("bytes_processed", "INTEGER DEFAULT 0"),
@@ -288,11 +296,11 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
     Detecta cambios y devuelve la lista de cambios encontrados.
     """
     changes = []
-    alerts_json = json.dumps(vm.get('alerts', []))
+    alerts_json = json.dumps(vm.get('alerts', []), ensure_ascii=False)
 
     TRACKED_FIELDS = [
         'protection_status', 'cyberfit_score', 'agent_version',
-        'protection_plan', 'last_backup_success', 'alerts'
+        'protection_plan', 'last_backup_success', 'last_backup_run', 'alerts'
     ]
 
     with get_conn() as conn:
@@ -309,6 +317,7 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                 'agent_version':     vm.get('agent_version'),
                 'protection_plan':   vm.get('protection_plan'),
                 'last_backup_success': vm.get('last_backup_success'),
+                'last_backup_run':     vm.get('last_backup_run'),
                 'alerts':            alerts_json,
             }
             for field in TRACKED_FIELDS:
@@ -340,7 +349,7 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                     name=?, tenant_id=?, tenant_name=?,
                     agent_version = CASE WHEN ? IS NOT NULL AND ? != 'Unknown' THEN ? ELSE COALESCE(agent_version, 'Desconocido') END,
                     protection_plan=?, protection_status=?, cyberfit_score=?,
-                    last_backup_success=?, next_backup=?,
+                    last_backup_success=?, last_backup_run=?, next_backup=?,
                     backup_size_gb = CASE WHEN ? > 0 THEN ? ELSE COALESCE(backup_size_gb, 0) END,
                     last_antimalware=?, next_antimalware=?, alerts=?,
                     last_seen=?,
@@ -350,7 +359,7 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                 vm.get('name'), vm.get('tenant_id'), vm.get('tenant_name'),
                 vm.get('agent_version'), vm.get('agent_version'), vm.get('agent_version'),
                 vm.get('protection_plan'), vm.get('protection_status'), vm.get('cyberfit_score', 0),
-                vm.get('last_backup_success'), vm.get('next_backup'),
+                vm.get('last_backup_success'), vm.get('last_backup_run'), vm.get('next_backup'),
                 vm.get('backup_size_gb', 0), vm.get('backup_size_gb', 0),
                 vm.get('last_antimalware_scan'), vm.get('next_antimalware_scan'), alerts_json,
                 now, len(changes), now, vm['vm_id']
@@ -361,16 +370,16 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                 INSERT INTO machines (
                     vm_id, name, tenant_id, tenant_name, agent_version,
                     protection_plan, protection_status, cyberfit_score,
-                    last_backup_success, next_backup, backup_size_gb,
+                    last_backup_success, last_backup_run, next_backup, backup_size_gb,
                     last_antimalware, next_antimalware, alerts,
                     first_seen, last_seen, last_changed
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (
                 vm['vm_id'], vm.get('name'), vm.get('tenant_id'),
                 vm.get('tenant_name'), vm.get('agent_version'),
                 vm.get('protection_plan'), vm.get('protection_status'),
                 vm.get('cyberfit_score', 0), vm.get('last_backup_success'),
-                vm.get('next_backup'), vm.get('backup_size_gb', 0),
+                vm.get('last_backup_run'), vm.get('next_backup'), vm.get('backup_size_gb', 0),
                 vm.get('last_antimalware_scan'), vm.get('next_antimalware_scan'),
                 alerts_json, now, now, now
             ))
@@ -1076,6 +1085,31 @@ def insert_backup_execution(data: dict) -> bool:
             data.get('created_at', datetime.now(timezone.utc).isoformat())
         ))
         return cursor.rowcount > 0
+
+
+def has_recent_backup_execution(vm_id: str, timestamp_iso: str, window_minutes: int = 30) -> bool:
+    """
+    Verifica si ya existe una ejecución real de Task Manager (activity_id sin prefijo 'base_')
+    para la máquina dentro de una ventana de ±window_minutes respecto a timestamp_iso.
+    """
+    if not vm_id or not timestamp_iso:
+        return False
+    try:
+        ts = datetime.fromisoformat(timestamp_iso.replace('Z', '+00:00'))
+        start_w = (ts - timedelta(minutes=window_minutes)).isoformat()
+        end_w = (ts + timedelta(minutes=window_minutes)).isoformat()
+    except Exception:
+        return False
+
+    with get_conn() as conn:
+        row = conn.execute("""
+            SELECT 1 FROM backup_executions
+            WHERE LOWER(vm_id) = LOWER(?)
+              AND activity_id NOT LIKE 'base_%'
+              AND COALESCE(end_time, start_time, created_at) BETWEEN ? AND ?
+            LIMIT 1
+        """, (vm_id, start_w, end_w)).fetchone()
+        return row is not None
 
 
 def get_machine_by_id_or_name(identifier: str) -> Optional[dict]:

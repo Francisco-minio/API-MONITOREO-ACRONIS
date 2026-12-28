@@ -62,7 +62,7 @@ services:
       dockerfile: Dockerfile
     image: acronis-vm-monitor:latest
     container_name: acronis-api
-    command: python api_server.py
+    command: gunicorn -w 2 --threads 4 -b 0.0.0.0:8085 api_server:app
     restart: unless-stopped
 
     env_file:

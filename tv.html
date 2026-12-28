@@ -1283,6 +1283,27 @@
 
     <!-- ─── JAVASCRIPT LOGIC ────────────────────────────────────────────── -->
     <script>
+        (function () {
+            const urlToken = new URLSearchParams(window.location.search).get('token');
+            if (urlToken) localStorage.setItem('acronis_api_token', urlToken.trim());
+            const origFetch = window.fetch.bind(window);
+            window.fetch = async function (input, init) {
+                const url = typeof input === 'string' ? input : (input && input.url) || '';
+                const opts = Object.assign({}, init || {});
+                if (url.startsWith('/api/')) {
+                    const tok = localStorage.getItem('acronis_api_token') || '';
+                    if (tok) {
+                        const headers = new Headers(opts.headers || {});
+                        if (!headers.has('Authorization')) {
+                            headers.set('Authorization', 'Bearer ' + tok);
+                        }
+                        opts.headers = headers;
+                    }
+                }
+                return origFetch(input, opts);
+            };
+        })();
+
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // CONFIGURACIÓN Y ESTADO DE LA PANTALLA
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -18,9 +18,10 @@ from datetime import datetime, timezone, timedelta
 from base64 import b64encode, b64decode
 from dotenv import load_dotenv
 
-# Importar capa de DB
+# Importar capa de DB y normalización
 sys.path.insert(0, os.path.dirname(__file__))
 import acronis_db as db
+import acronis_normalizer as normalizer
 
 load_dotenv()
 
@@ -138,14 +139,24 @@ class AcronisMonitor:
         inserted = 0
         try:
             items = []
-            last_created = None
-            for _ in range(3):
+            cursor = None
+            watermark = db.get_config('last_activity_completed_at')
+            since_iso = None
+            if watermark:
+                wm_dt = self.parse_iso(watermark)
+                if wm_dt:
+                    since_iso = (wm_dt - timedelta(minutes=10)).isoformat().replace('+00:00', 'Z')
+
+            max_pages = 5 if since_iso else 3
+            for _ in range(max_pages):
                 params = {
-                    'limit': 1000,
+                    'limit': 500 if since_iso else 1000,
                     'order': 'desc(createdAt)'
                 }
-                if last_created:
-                    params['createdAt'] = f'lt({last_created})'
+                if since_iso:
+                    params['completedAt'] = f'ge({since_iso})'
+                if cursor:
+                    params['after'] = cursor
 
                 response = requests.get(
                     f"{self.dc_url}/api/task_manager/v2/activities",
@@ -169,12 +180,13 @@ class AcronisMonitor:
                     if not page_items:
                         break
                     items.extend(page_items)
-                    last_created = page_items[-1].get('createdAt')
-                    if len(page_items) < 1000:
+                    cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                    if not cursor:
                         break
                 else:
                     break
 
+            max_completed_at = watermark
             for item in items:
                 pol = item.get('policy') or {}
                 ctx = item.get('context') or {}
@@ -195,16 +207,11 @@ class AcronisMonitor:
 
                 state = (item.get('state') or item.get('status') or '').lower()
                 result_obj = item.get('result') or {}
-                result_code = result_obj.get('code', '') if isinstance(result_obj, dict) else ''
+                result_code = (result_obj.get('code', '') if isinstance(result_obj, dict) else '').lower()
 
-                if state in ('failed', 'error') or result_code in ('error', 'failed'):
-                    res_val = 'failed'
-                elif state in ('warning', 'completed_with_warnings') or result_code == 'warning':
-                    res_val = 'warning'
-                elif state in ('completed', 'success') or result_code == 'ok':
-                    res_val = 'success'
-                else:
-                    res_val = 'success'
+                res_val = normalizer.classify_activity_result(state, result_code)
+                if res_val is None:
+                    continue
 
                 err_msg = None
                 if res_val in ('failed', 'warning'):
@@ -314,6 +321,10 @@ class AcronisMonitor:
                 if db.insert_backup_execution(rec):
                     inserted += 1
 
+                comp_at = item.get('completedAt') or end_t
+                if comp_at and (not max_completed_at or comp_at > max_completed_at):
+                    max_completed_at = comp_at
+
                 # Si obtuvimos un tamaño mayor a 0, actualizar máquinas si coincide el nombre
                 if size_b > 0 and vm_name:
                     size_gb = round(size_b / (1024**3), 2)
@@ -322,6 +333,9 @@ class AcronisMonitor:
                             "UPDATE machines SET backup_size_gb = ? WHERE (name = ? OR name LIKE ?) AND (backup_size_gb IS NULL OR backup_size_gb = 0)",
                             (size_gb, vm_name, f"{vm_name}%")
                         )
+
+            if max_completed_at and max_completed_at != watermark:
+                db.set_config('last_activity_completed_at', max_completed_at)
         except Exception as e:
             print(f"  [ACTIVITIES ERROR] {e}")
 
@@ -330,15 +344,28 @@ class AcronisMonitor:
     # ── Agent Versions ─────────────────────────────────────────────────────
 
     def fetch_agent_versions(self) -> int:
-        """Consulta Agent Manager API v2 para actualizar versiones reales de agente."""
+        """Consulta Agent Manager API v2 (con paginación completa) para actualizar versiones reales de agente."""
         self.ensure_token()
         headers = {'Authorization': f'Bearer {self.token}'}
         updated = 0
+        cursor = None
         try:
-            r = requests.get(f"{self.dc_url}/api/agent_manager/v2/agents", headers=headers, params={'limit': 100}, timeout=45)
-            if r.status_code == 200:
-                agents = r.json().get('items', [])
-                with db.get_conn() as conn:
+            with db.get_conn() as conn:
+                while True:
+                    params = {'limit': 100}
+                    if cursor:
+                        params['after'] = cursor
+                    r = requests.get(f"{self.dc_url}/api/agent_manager/v2/agents", headers=headers, params=params, timeout=45)
+                    if r.status_code == 401:
+                        self.get_token()
+                        headers = {'Authorization': f'Bearer {self.token}'}
+                        r = requests.get(f"{self.dc_url}/api/agent_manager/v2/agents", headers=headers, params=params, timeout=45)
+                    if r.status_code != 200:
+                        break
+                    data = r.json()
+                    agents = data.get('items', [])
+                    if not agents:
+                        break
                     for ag in agents:
                         h = ag.get('hostname')
                         ver_obj = ag.get('installer_version', {}).get('current', {}) or ag.get('core_version', {}).get('current', {})
@@ -351,6 +378,9 @@ class AcronisMonitor:
                                 (ver_str, h, f"{h}%")
                             )
                             updated += cur.rowcount
+                    cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                    if not cursor:
+                        break
         except Exception as e:
             print(f"  [AGENT VERSION ERROR] {e}")
         return updated
@@ -439,16 +469,32 @@ class AcronisMonitor:
             if not owner_tuid:
                 return 0
 
-            r = requests.get(
-                f"{self.dc_url}/api/2/tenants",
-                headers=headers,
-                params={'subtree_root_id': owner_tuid, 'limit': 100},
-                timeout=45
-            )
-            if r.status_code != 200:
+            tenants = []
+            cursor = None
+            while True:
+                params = {'subtree_root_id': owner_tuid, 'limit': 100}
+                if cursor:
+                    params['after'] = cursor
+                r = requests.get(
+                    f"{self.dc_url}/api/2/tenants",
+                    headers=headers,
+                    params=params,
+                    timeout=45
+                )
+                if r.status_code != 200:
+                    break
+                data = r.json()
+                page_tenants = data.get('items', [])
+                if not page_tenants:
+                    break
+                tenants.extend(page_tenants)
+                cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                if not cursor:
+                    break
+
+            if not tenants:
                 return 0
 
-            tenants = r.json().get('items', [])
             now_iso = datetime.now(timezone.utc).isoformat()
 
             for t in tenants:
@@ -731,132 +777,20 @@ class AcronisMonitor:
     @staticmethod
     def parse_iso(iso_str):
         """Parsea fechas ISO con nanosegundos (tolerante a variaciones)."""
-        if not iso_str:
-            return None
-        try:
-            if '.' in iso_str:
-                parts     = iso_str.split('.')
-                time_part = parts[0]
-                tail      = parts[1]
-                if '+' in tail:
-                    tz_parts  = tail.split('+')
-                    nano_part = tz_parts[0][:6]
-                    return datetime.fromisoformat(f"{time_part}.{nano_part}+{tz_parts[1]}")
-                elif 'Z' in tail:
-                    nano_part = tail.split('Z')[0][:6]
-                    return datetime.fromisoformat(f"{time_part}.{nano_part}+00:00")
-            return datetime.fromisoformat(iso_str.replace('Z', '+00:00'))
-        except Exception:
-            return None
+        return normalizer.parse_iso(iso_str)
 
     def normalize_vm(self, item: dict) -> dict:
-        context    = item.get('context', {})
-        aggregate  = item.get('aggregate', {})
-        policies   = item.get('policies', [])
-        # Extraer atributos anidados de context['attributes'] (formato v4 API)
-        attrs = {}
-        for sec in context.get('attributes', []):
-            if isinstance(sec, dict):
-                for kv in sec.get('kvs', []):
-                    attrs[kv.get('key')] = kv.get('value')
-        if isinstance(item.get('attributes'), dict):
-            attrs.update(item['attributes'])
-
-        # Plan de backup
-        backup_policy = next((p for p in policies if 'backup' in p.get('type', '')), {})
-        am_policy     = next((p for p in policies if 'antimalware' in p.get('type', '').lower()
-                              or 'alert.malware' in p.get('type', '').lower()), {})
-
-        raw_names  = aggregate.get('names', [])
-        plan_name  = (raw_names[0] if isinstance(raw_names, list) and raw_names
-                      else (raw_names if isinstance(raw_names, str) else "Sin Plan"))
-
-        # Determinar versión de agente
-        raw_ver = attrs.get('version') or attrs.get('agent_version')
-        agent_version = f"v{raw_ver}" if raw_ver and not str(raw_ver).startswith('v') else (raw_ver or 'Unknown')
-
-        # Determinar CyberFit Score
-        cf_raw = attrs.get('cyberfit_score_value') or attrs.get('cyberfit_score') or 0
-        try:
-            cyberfit_score = int(cf_raw)
-        except (ValueError, TypeError):
-            cyberfit_score = 0
-
-        # Determinar tamaño de respaldo / base de datos
-        backup_size_gb = 0.0
-        if attrs.get('sql_server_database_size'):
-            try:
-                # sql_server_database_size viene en bytes desde Acronis API
-                backup_size_gb = round(float(attrs['sql_server_database_size']) / (1024**3), 4)
-            except (ValueError, TypeError):
-                backup_size_gb = 0.0
-        elif attrs.get('last_backup_size_gb'):
-            try:
-                backup_size_gb = round(float(attrs['last_backup_size_gb']), 4)
-            except (ValueError, TypeError):
-                backup_size_gb = 0.0
-
-        vm = {
-            "vm_id":                context.get('id'),
-            "name":                 context.get('name'),
-            "tenant_id":            context.get('tenant_id'),
-            "tenant_name":          context.get('tenant_name') or f"Cliente {context.get('tenant_id')}",
-            "agent_version":        agent_version,
-            "protection_plan":      plan_name,
-            "protection_status":    aggregate.get('status', 'unknown'),
-            "cyberfit_score":       cyberfit_score,
-            "last_backup_success":  backup_policy.get('last_success_run'),
-            "next_backup":          backup_policy.get('next_run'),
-            "backup_size_gb":       backup_size_gb,
-            "last_antimalware_scan": am_policy.get('last_success_run'),
-            "next_antimalware_scan": am_policy.get('next_run'),
-        }
-
-        # ── Reglas de alerta ───────────────────────────────────────────────
-        alerts = []
-        now    = datetime.now(timezone.utc)
-
-        # Regla 1: Estado de protección agregado
-        pstatus = (vm['protection_status'] or '').lower()
-        if pstatus == 'critical':
-            alerts.append("CRITICAL: Estado de protección es CRITICAL")
-        elif pstatus == 'warning':
-            alerts.append("WARNING: Estado de protección es WARNING")
-
-        # Regla 2: Respaldos (Solo si el equipo tiene política de backup asignada)
-        if backup_policy:
-            last_backup = self.parse_iso(vm['last_backup_success'])
-            if last_backup:
-                if now - last_backup > timedelta(hours=25):
-                    hours_ago = int((now - last_backup).total_seconds() / 3600)
-                    alerts.append(f"WARNING: Último backup hace {hours_ago}h (>25h)")
-            else:
-                alerts.append("WARNING: No hay registros de backup exitoso")
-
-            next_backup = self.parse_iso(vm['next_backup'])
-            if next_backup and now > next_backup:
-                alerts.append("WARNING: Backup programado está vencido")
-        elif plan_name in ('Sin Plan', 'No plan', None, ''):
-            alerts.append("WARNING: Equipo sin plan de protección asignado")
-
-        score = vm['cyberfit_score']
-        if isinstance(score, (int, float)) and score < CYBERFIT_THRESHOLD:
-            alerts.append(f"WARNING: CyberFit Score bajo ({score}/{CYBERFIT_THRESHOLD})")
-
-        next_scan = self.parse_iso(vm['next_antimalware_scan'])
-        if next_scan and now > next_scan:
-            alerts.append("WARNING: Escaneo antimalware vencido")
-
-        vm['alerts'] = alerts
-        return vm
+        return normalizer.normalize_vm(item, cyberfit_threshold=CYBERFIT_THRESHOLD)
 
     # ── Ciclo principal ────────────────────────────────────────────────────
 
     def run(self):
         db.init_db()
         cycle = 0
+        last_heavy_sync = 0.0
+        heavy_sync_interval = int(os.getenv('TENANT_SYNC_INTERVAL_SECONDS', 1800))
         print(f"\n{'='*60}")
-        print(f"  Acronis Monitor v2  |  Intervalo: {INTERVAL}s")
+        print(f"  Acronis Monitor v2  |  Intervalo: {INTERVAL}s | Sync cuotas: {heavy_sync_interval}s")
         print(f"  Filtro activo: {len(SELECTED_VM_IDS)} IDs  |  Umbral CyberFit: {CYBERFIT_THRESHOLD}")
         print(f"{'='*60}\n")
 
@@ -877,9 +811,11 @@ class AcronisMonitor:
                 # 3. Normalizar y guardar en DB (detecta cambios automáticamente)
                 total_changes = 0
                 now_iso       = datetime.now(timezone.utc).isoformat()
+                normalized_vms = []
 
                 for item in items:
                     vm      = self.normalize_vm(item)
+                    normalized_vms.append(vm)
                     changes = db.upsert_machine(vm, now_iso)
                     if changes:
                         total_changes += len(changes)
@@ -888,8 +824,16 @@ class AcronisMonitor:
                             print(f"  {sev_icon} [{c['vm_name']}] {c['field_changed']}: "
                                   f"{c['old_value']} → {c['new_value']}")
 
-                    # Asegurar registro base para el reporte histórico
-                    if vm.get('last_backup_success'):
+                print(f"[DB] {len(items)} VMs procesadas | {total_changes} cambios registrados")
+
+                # 4. Obtener actividades de Task Manager (historial real de respaldos)
+                new_activities = self.fetch_activities()
+                if new_activities:
+                    print(f"[ACTIVITIES] {new_activities} nuevas ejecuciones de backup registradas")
+
+                # 4b. Asegurar registro base solo si no existe actividad real cercana en Task Manager
+                for vm in normalized_vms:
+                    if vm.get('last_backup_success') and not db.has_recent_backup_execution(vm['vm_id'], vm['last_backup_success']):
                         p_lower = (vm.get('protection_plan') or '').lower()
                         st_target = 'local_ntfs' if any(k in p_lower for k in ('[local]', 'local', 'ntfs', 'smb')) else 'cloud_acronis'
                         base_sz = int((vm.get('backup_size_gb') or 0) * (1024**3))
@@ -910,27 +854,21 @@ class AcronisMonitor:
                             'created_at': vm.get('last_backup_success')
                         })
 
-                print(f"[DB] {len(items)} VMs procesadas | {total_changes} cambios registrados")
+                # 5-7. Sincronización de almacenamiento, agentes y cuotas por tenant (cada heavy_sync_interval)
+                now_ts = time.time()
+                if now_ts - last_heavy_sync >= heavy_sync_interval:
+                    new_storages = self.fetch_storage_and_usages()
+                    if new_storages:
+                        print(f"[STORAGE] {new_storages} registros de almacenamiento actualizados")
 
-                # 4. Obtener actividades de Task Manager (historial de respaldos)
-                new_activities = self.fetch_activities()
-                if new_activities:
-                    print(f"[ACTIVITIES] {new_activities} nuevas ejecuciones de backup registradas")
+                    updated_agents = self.fetch_agent_versions()
+                    if updated_agents:
+                        print(f"[AGENTS] {updated_agents} versiones de agentes actualizadas")
 
-                # 5. Obtener capacidades de almacenamiento local y cloud
-                new_storages = self.fetch_storage_and_usages()
-                if new_storages:
-                    print(f"[STORAGE] {new_storages} registros de almacenamiento actualizados")
-
-                # 6. Actualizar versiones reales de agente
-                updated_agents = self.fetch_agent_versions()
-                if updated_agents:
-                    print(f"[AGENTS] {updated_agents} versiones de agentes actualizadas")
-
-                # 7. Obtener almacenamiento y cuotas por Tenant/Cliente
-                updated_tenants = self.fetch_tenant_storages_and_quotas()
-                if updated_tenants:
-                    print(f"[TENANTS] {updated_tenants} clientes con almacenamiento y cuotas actualizados")
+                    updated_tenants = self.fetch_tenant_storages_and_quotas()
+                    if updated_tenants:
+                        print(f"[TENANTS] {updated_tenants} clientes con almacenamiento y cuotas actualizados")
+                    last_heavy_sync = now_ts
 
                 # 8. Sincronizar alertas de seguridad y amenazas (Ransomware, Antimalware, CyberFit)
                 updated_sec = self.fetch_security_alerts()

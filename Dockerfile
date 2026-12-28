@@ -28,6 +28,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # 3. Copiar el código fuente
 COPY acronis_db.py     .
+COPY acronis_normalizer.py .
 COPY acronis_monitor.py .
 COPY api_server.py     .
 COPY notification_engine.py .
@@ -51,4 +52,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8085/health')" || exit 1
 
 # Comando por defecto (sobreescrito en docker-compose.yml por servicio)
-CMD ["python", "api_server.py"]
+CMD ["gunicorn", "-w", "2", "--threads", "4", "-b", "0.0.0.0:8085", "api_server:app"]

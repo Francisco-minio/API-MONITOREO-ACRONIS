@@ -37,6 +37,8 @@ ALERT_TYPES = [
      'severity': 'critical'},
     {'key': 'BACKUP_NO_RECORD',   'label': 'Sin registro de backup',               'category': 'Respaldo',
      'severity': 'warning'},
+    {'key': 'BACKUP_LAST_RUN_FAILED', 'label': 'Último intento de respaldo fallido', 'category': 'Respaldo',
+     'severity': 'critical'},
     {'key': 'BACKUP_SUCCESS',     'label': 'Respaldo exitoso',                     'category': 'Respaldo',
      'severity': 'success', 'env_default': ('NOTIFY_BACKUP_SUCCESS', 'NOTIFY_SUCCESS_BACKUP')},
     # Estado
@@ -75,6 +77,11 @@ _ALERT_BY_KEY   = {a['key']: a for a in ALERT_TYPES}
 
 # Tipo nativo Acronis → clave del catálogo
 NATIVE_TYPE_MAP = {n: a['key'] for a in ALERT_TYPES for n in a.get('native', [])}
+
+
+def map_native_type(native_type: str) -> Optional[str]:
+    """Mapea un tipo de evento nativo de Acronis a la clave del catálogo."""
+    return NATIVE_TYPE_MAP.get(native_type)
 
 
 def alert_label(key: str) -> str:

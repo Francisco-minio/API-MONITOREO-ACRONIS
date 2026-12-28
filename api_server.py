@@ -19,6 +19,7 @@ Endpoints:
 import os
 import sys
 import json
+import hmac
 import requests
 from datetime import datetime, timezone, timedelta
 from flask import Flask, jsonify, request, send_from_directory, abort, make_response
@@ -35,7 +36,40 @@ import notification_catalog as catalog
 
 # Flask sirve archivos estáticos desde el directorio de la app (index.html, etc.)
 app = Flask(__name__, static_folder=APP_DIR, static_url_path='')
-CORSapp = CORS(app)
+
+_raw_origins = os.getenv('CORS_ORIGINS', '*').strip()
+_cors_origins = '*' if _raw_origins in ('', '*') else [o.strip() for o in _raw_origins.split(',') if o.strip()]
+CORSapp = CORS(app, resources={r"/api/*": {"origins": _cors_origins}})
+
+API_AUTH_TOKEN = os.getenv('API_AUTH_TOKEN', '').strip()
+ACRONIS_WEBHOOK_SECRET = os.getenv('ACRONIS_WEBHOOK_SECRET', '').strip()
+
+if not API_AUTH_TOKEN:
+    print("[SECURITY WARNING] API_AUTH_TOKEN no configurado: las rutas /api/* están abiertas sin autenticación.")
+
+db.init_db()
+
+
+@app.before_request
+def _require_api_auth():
+    if request.method == 'OPTIONS':
+        return None
+    if not request.path.startswith('/api/') or request.path == '/api/webhooks/acronis':
+        return None
+    if not API_AUTH_TOKEN:
+        return None
+
+    auth_hdr = request.headers.get('Authorization', '')
+    token = ''
+    if auth_hdr.lower().startswith('bearer '):
+        token = auth_hdr[7:].strip()
+    elif request.headers.get('X-API-Key'):
+        token = request.headers.get('X-API-Key', '').strip()
+    elif request.args.get('token'):
+        token = request.args.get('token', '').strip()
+
+    if not token or not hmac.compare_digest(token, API_AUTH_TOKEN):
+        return jsonify({'ok': False, 'error': 'No autorizado: token de API inválido o faltante'}), 401
 
 # ────────────────────────── Helpers ────────────────────────────────────────
 
@@ -1161,6 +1195,113 @@ def api_set_tv_config():
     body = request.get_json(silent=True) or {}
     updated = db.set_tv_config(body)
     return success(updated, message="Configuración de Modo TV guardada exitosamente")
+
+
+# ────────────────────────── Webhooks (Event Manager) ──────────────────────
+
+@app.route('/api/webhooks/acronis', methods=['POST'])
+def api_acronis_webhook():
+    """
+    Receptor de eventos en tiempo real desde Acronis Event Manager (Webhooks).
+    Valida ACRONIS_WEBHOOK_SECRET si está configurado, registra alertas y despacha notificaciones.
+    """
+    if ACRONIS_WEBHOOK_SECRET:
+        provided = (
+            request.headers.get('X-Acronis-Secret')
+            or request.headers.get('X-Webhook-Secret')
+            or request.args.get('secret', '')
+        ).strip()
+        auth_hdr = request.headers.get('Authorization', '')
+        if not provided and auth_hdr.lower().startswith('bearer '):
+            provided = auth_hdr[7:].strip()
+        if not provided or not hmac.compare_digest(provided, ACRONIS_WEBHOOK_SECRET):
+            return error("Webhook no autorizado", 401)
+
+    payload = request.get_json(silent=True)
+    if not payload:
+        return error("Payload JSON inválido o vacío", 400)
+
+    events = payload.get('items') or payload.get('events') or ([payload] if isinstance(payload, dict) else [])
+    if not isinstance(events, list):
+        return error("Formato de eventos no soportado", 400)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    processed = 0
+
+    import notification_engine as notif
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        ev_type = str(ev.get('type') or ev.get('alertType') or 'webhook.event')
+        details = ev.get('details') if isinstance(ev.get('details'), dict) else {}
+        res_name = details.get('resourceName') or details.get('resource_name') or ev.get('resource_name') or 'N/A'
+        res_id = str(details.get('resourceId') or details.get('resource_id') or ev.get('resource_id') or ev.get('id') or ev_type)
+        tenant_obj = ev.get('tenant') if isinstance(ev.get('tenant'), dict) else {}
+        tid = str(tenant_obj.get('id') or details.get('tenant_id') or ev.get('tenant_id') or '')
+        tname = details.get('tenant_name') or details.get('customerName') or ev.get('tenant_name') or ''
+        raw_sev = str(ev.get('severity') or 'critical').lower()
+        sev = 'critical' if raw_sev in ('critical', 'high', 'error') else 'warning'
+
+        ev_lower = ev_type.lower()
+        if 'ransomware' in ev_lower:
+            category = 'ransomware'
+        elif any(k in ev_lower for k in ('malware', 'threat', 'edr', 'crypto', 'quarantine')):
+            category = 'malware'
+        elif any(k in ev_lower for k in ('url', 'web', 'phishing')):
+            category = 'web_threat'
+        elif any(k in ev_lower for k in ('vulnerab', 'patch')):
+            category = 'vulnerability'
+        else:
+            category = 'system'
+
+        alert_id = str(ev.get('id') or f"wh_{ev_type}_{res_id}")
+        desc = details.get('description') or details.get('reason') or ev.get('message') or ev_type
+
+        db.upsert_security_alert({
+            'alert_id': alert_id,
+            'type': ev_type,
+            'category': category,
+            'severity': sev,
+            'tenant_id': tid,
+            'tenant_name': tname,
+            'resource_id': res_id,
+            'resource_name': res_name,
+            'title': f"[Webhook] {res_name} - {ev_type}",
+            'details': desc,
+            'raw_json': ev,
+            'status': 'active',
+            'last_seen': now_iso,
+        })
+
+        alert_key = catalog.map_native_type(ev_type) or 'ACRONIS_NATIVE'
+        tg_msg = (
+            f"⚡ <b>ALERTA EN TIEMPO REAL (WEBHOOK)</b>\n"
+            f"🖥️ Equipo: <b>{res_name}</b>\n"
+            f"🏢 Cliente: {tname or 'N/A'}\n"
+            f"📌 Evento: <code>{ev_type}</code>\n"
+            f"📝 {desc}"
+        )
+        subj, html = notif.msg_email_acronis_alert({
+            'type': ev_type,
+            'severity': sev,
+            'tenant_name': tname,
+            'details': {'resourceName': res_name, 'description': desc},
+        })
+        notif.dispatch(notif.NotificationEvent(
+            alert_type=alert_key,
+            severity=sev,
+            vm_id=res_id,
+            vm_name=res_name,
+            tenant_id=tid,
+            tenant_name=tname,
+            tg_text=tg_msg,
+            email_subject=subj,
+            email_html=html,
+            vm_notify=True,
+        ))
+        processed += 1
+
+    return success({'processed': processed}, message=f"{processed} evento(s) procesado(s)")
 
 
 # ────────────────────────────── Main ──────────────────────────────────────

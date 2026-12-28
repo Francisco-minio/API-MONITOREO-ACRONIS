@@ -2829,6 +2829,40 @@
     <script>
         'use strict';
 
+        // Wrapper global de fetch para adjuntar API_AUTH_TOKEN si el servidor lo requiere
+        (function () {
+            const origFetch = window.fetch.bind(window);
+            window.fetch = async function (input, init) {
+                const url = typeof input === 'string' ? input : (input && input.url) || '';
+                const isApi = url.startsWith('/api/');
+                const opts = Object.assign({}, init || {});
+                if (isApi) {
+                    const tok = localStorage.getItem('acronis_api_token') || '';
+                    if (tok) {
+                        const headers = new Headers(opts.headers || {});
+                        if (!headers.has('Authorization')) {
+                            headers.set('Authorization', 'Bearer ' + tok);
+                        }
+                        opts.headers = headers;
+                    }
+                }
+                let res = await origFetch(input, opts);
+                if (isApi && res.status === 401 && !window.__acronisAuthPrompted) {
+                    window.__acronisAuthPrompted = true;
+                    const entered = window.prompt('Esta API requiere token de acceso (API_AUTH_TOKEN). Ingrésalo:');
+                    window.__acronisAuthPrompted = false;
+                    if (entered && entered.trim()) {
+                        localStorage.setItem('acronis_api_token', entered.trim());
+                        const retryHeaders = new Headers(opts.headers || {});
+                        retryHeaders.set('Authorization', 'Bearer ' + entered.trim());
+                        opts.headers = retryHeaders;
+                        res = await origFetch(input, opts);
+                    }
+                }
+                return res;
+            };
+        })();
+
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // State
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3366,6 +3400,21 @@
             }
         }
 
+        function fmtHistoryVal(val) {
+            if (val === null || val === undefined || val === '') return '';
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)) {
+                return fmt(s);
+            }
+            if (s.startsWith('[') && s.endsWith(']')) {
+                try {
+                    const arr = JSON.parse(s);
+                    if (Array.isArray(arr)) return arr.length ? arr.join(' | ') : 'Sin alertas';
+                } catch (_) {}
+            }
+            return s;
+        }
+
         function renderModalHistory(entries) {
             const body = document.getElementById('modal-body');
             if (!entries.length) {
@@ -3380,8 +3429,8 @@
             </div>
             <div class="history-desc">
                 <span class="history-field">${e.field_changed}</span>
-                ${e.old_value ? `<span class="val-old"> ${e.old_value}</span>` : ''}
-                ${e.new_value ? `<span class="val-new"> → ${e.new_value}</span>` : ''}
+                ${e.old_value ? `<span class="val-old"> ${fmtHistoryVal(e.old_value)}</span>` : ''}
+                ${e.new_value ? `<span class="val-new"> → ${fmtHistoryVal(e.new_value)}</span>` : ''}
             </div>
         </div>
     `).join('');

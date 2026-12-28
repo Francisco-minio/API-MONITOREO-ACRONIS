@@ -88,6 +88,7 @@ class AlertType:
     BACKUP_WARN      = 'BACKUP_OVERDUE_25H'
     BACKUP_CRIT      = 'BACKUP_OVERDUE_48H'
     BACKUP_NO_RECORD = 'BACKUP_NO_RECORD'
+    BACKUP_LAST_RUN_FAILED = 'BACKUP_LAST_RUN_FAILED'
     CYBERFIT_LOW     = 'CYBERFIT_LOW'
     STATUS_CRITICAL  = 'STATUS_CRITICAL'
     STATUS_WARNING   = 'STATUS_WARNING'
@@ -600,6 +601,22 @@ def msg_backup_no_record(vm: dict) -> str:
     )
 
 
+def msg_backup_last_run_failed(vm: dict) -> str:
+    return (
+        f"🔴 <b>ÚLTIMO INTENTO DE RESPALDO FALLIDO</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"🖥️  <b>{vm.get('name')}</b>\n"
+        f"🏢 {vm.get('tenant_name','')}\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"⏱️ Último intento: <b>{fmt_ts(vm.get('last_backup_run'))}</b>\n"
+        f"✅ Último éxito: {fmt_ts(vm.get('last_backup_success'))}\n"
+        f"📋 Plan: {vm.get('protection_plan','Sin Plan')}\n"
+        f"🔒 Estado: {(vm.get('protection_status') or 'unknown').upper()}\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"🕐 {now_chile().strftime('%d/%m/%Y %H:%M')}"
+    )
+
+
 def msg_cyberfit(vm: dict) -> str:
     score = vm.get('cyberfit_score', 0)
     return (
@@ -826,6 +843,19 @@ def msg_email_backup_no_record(vm: dict) -> Tuple[str, str]:
         _email_row("Plan de Protección", vm.get('protection_plan', 'Sin Plan'))
     )
     return subj, render_email_html("Equipo Sin Registro de Backup", "SIN BACKUP", "#64748b", rows)
+
+
+def msg_email_backup_last_run_failed(vm: dict) -> Tuple[str, str]:
+    subj = f"🔴 [CRÍTICO] Último intento de respaldo fallido – {vm.get('name')}"
+    rows = (
+        _email_row("Equipo / VM", vm.get('name', 'N/A'), True) +
+        _email_row("Cliente / Tenant", vm.get('tenant_name', 'N/A')) +
+        _email_row("Último Intento", fmt_ts(vm.get('last_backup_run')), True) +
+        _email_row("Último Éxito", fmt_ts(vm.get('last_backup_success'))) +
+        _email_row("Plan de Protección", vm.get('protection_plan', 'Sin Plan')) +
+        _email_row("Estado Protección", (vm.get('protection_status') or 'unknown').upper())
+    )
+    return subj, render_email_html("Último Intento de Respaldo Fallido", "CRÍTICO", "#ef4444", rows)
 
 
 def msg_email_cyberfit(vm: dict) -> Tuple[str, str]:
@@ -1135,6 +1165,64 @@ def check_own_rules(machines: list, now_iso: str) -> int:
                         )
                         if dispatch(event):
                             sent += 1
+
+        # ── 2b. Último intento fallido (last_run > last_success_run) ───────
+        last_run_iso = vm.get('last_backup_run')
+        last_suc_iso = vm.get('last_backup_success')
+        pstatus_now  = (vm.get('protection_status') or '').lower()
+        last_run_failed = False
+        if last_run_iso and pstatus_now not in ('in_progress', 'running'):
+            try:
+                lr_dt = datetime.fromisoformat(last_run_iso.replace('Z', '+00:00'))
+                ls_dt = datetime.fromisoformat(last_suc_iso.replace('Z', '+00:00')) if last_suc_iso else None
+                if ls_dt is None or lr_dt > ls_dt:
+                    last_run_failed = True
+            except Exception:
+                pass
+
+        if last_run_failed:
+            snd, _ = should_send(vm_id, AlertType.BACKUP_LAST_RUN_FAILED, 'critical', now_iso)
+            if snd:
+                up_res = db.upsert_notification(vm_id, vm_name, tenant,
+                                                AlertType.BACKUP_LAST_RUN_FAILED, 'critical', now_iso)
+                notif_id = up_res.get('id') if isinstance(up_res, dict) else None
+                sub_em, html_em = msg_email_backup_last_run_failed(vm)
+                event = NotificationEvent(
+                    alert_type=AlertType.BACKUP_LAST_RUN_FAILED,
+                    severity='critical',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_backup_last_run_failed(vm),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=notif_id,
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
+        elif last_run_iso and last_suc_iso:
+            existing = db.get_active_notification(vm_id, AlertType.BACKUP_LAST_RUN_FAILED)
+            if existing and db.resolve_notification(vm_id, AlertType.BACKUP_LAST_RUN_FAILED, now_iso):
+                sub_em, html_em = msg_email_resolved(vm_name, tenant, AlertType.BACKUP_LAST_RUN_FAILED, existing['first_sent'])
+                event = NotificationEvent(
+                    alert_type=AlertType.BACKUP_LAST_RUN_FAILED,
+                    severity='resolved',
+                    vm_id=vm_id,
+                    vm_name=vm_name,
+                    tenant_id=tid,
+                    tenant_name=tenant,
+                    tg_text=msg_resolved(vm_name, tenant, AlertType.BACKUP_LAST_RUN_FAILED, existing['first_sent']),
+                    email_subject=sub_em,
+                    email_html=html_em,
+                    notification_id=existing.get('id'),
+                    vm_notify=notify,
+                    muted_until=muted
+                )
+                if dispatch(event):
+                    sent += 1
 
         # ── 3. CyberFit bajo ───────────────────────────────────────────────
         score = int(vm.get('cyberfit_score') or 0)
