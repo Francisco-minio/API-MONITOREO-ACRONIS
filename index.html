@@ -1748,6 +1748,15 @@
                     <span id="vm-count-badge" style="font-size:10px;color:var(--accent);margin-left:4px;">0</span>
                 </div>
             </div>
+            <div style="position:relative;margin-bottom:8px;">
+                <i class="fas fa-search" style="position:absolute;left:9px;top:9px;font-size:11px;color:var(--muted);"></i>
+                <input type="text" id="sidebar-vm-search" class="filter-select" placeholder="Buscar VM por nombre..."
+                    style="width:100%;padding:6px 26px 6px 26px;font-size:11px;"
+                    oninput="populateSidebarToggles(allMachines)">
+                <button type="button" id="sidebar-vm-search-clear" title="Limpiar búsqueda"
+                    onclick="document.getElementById('sidebar-vm-search').value=''; populateSidebarToggles(allMachines);"
+                    style="display:none;position:absolute;right:6px;top:5px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:12px;">×</button>
+            </div>
             <div id="vm-toggle-list" style="display:flex;flex-direction:column;gap:4px;">
                 <!-- Toggles de VMs se inyectan aquí -->
             </div>
@@ -3141,9 +3150,16 @@
             const base = machines || allMachines;
             const tenant = document.getElementById('sidebar-client-filter')?.value || 'all';
             const plan = document.getElementById('sidebar-plan-filter')?.value || 'all';
+            const vmSearch = (document.getElementById('sidebar-vm-search')?.value || '').trim().toLowerCase();
+            const vmClearBtn = document.getElementById('sidebar-vm-search-clear');
+            if (vmClearBtn) vmClearBtn.style.display = vmSearch ? 'block' : 'none';
 
-            // Filtrar las máquinas para el listado del sidebar según cliente y plan activo
+            // Filtrar las máquinas para el listado del sidebar según cliente, plan y búsqueda por nombre
             const filtered = base.filter(m => {
+                if (vmSearch &&
+                    !(m.name || '').toLowerCase().includes(vmSearch) &&
+                    !(m.tenant_name || '').toLowerCase().includes(vmSearch) &&
+                    !(m.protection_plan || '').toLowerCase().includes(vmSearch)) return false;
                 if (tenant !== 'all' && m.tenant_id !== tenant) return false;
                 if (plan === '__no_plan__') {
                     if (!isMachineWithoutPlan(m)) return false;
