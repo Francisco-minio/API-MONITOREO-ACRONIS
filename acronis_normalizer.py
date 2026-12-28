@@ -164,12 +164,14 @@ def normalize_vm(item: dict, cyberfit_threshold: int = 500, now: Optional[dateti
             )
 
         if latest_success_dt:
-            if ref_now - latest_success_dt > timedelta(hours=25):
+            # Solo alertar por >25h si no hay próxima fecha programada;
+            # si el plan tiene next_run futuro (ej. cada 2 o 3 días), respetar su programación.
+            if earliest_next_dt is None and (ref_now - latest_success_dt > timedelta(hours=25)):
                 alerts.append("WARNING: Último backup atrasado (>25h)")
         else:
             alerts.append("WARNING: No hay registros de backup exitoso")
 
-        if earliest_next_dt and ref_now > earliest_next_dt:
+        if earliest_next_dt and ref_now > (earliest_next_dt + timedelta(hours=1)):
             alerts.append("WARNING: Backup programado está vencido")
     elif plan_name in ('Sin Plan', 'No plan', None, ''):
         alerts.append("WARNING: Equipo sin plan de protección asignado")

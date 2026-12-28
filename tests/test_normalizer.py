@@ -85,6 +85,23 @@ class TestAcronisNormalizer(unittest.TestCase):
         vm = norm.normalize_vm(item, cyberfit_threshold=500, now=now)
         self.assertTrue(any("CyberFit Score bajo (320/500)" in a for a in vm["alerts"]))
 
+    def test_normalize_vm_respects_multiday_schedule_no_false_alert(self):
+        now = datetime(2026, 12, 28, 12, 0, 0, tzinfo=timezone.utc)
+        item = {
+            "context": {"id": "vm-3", "name": "SRV-WEEKLY", "tenant_id": "t-1"},
+            "aggregate": {"status": "idle", "names": ["Plan Cada 4 Dias"]},
+            "policies": [
+                {
+                    "type": "policy.backup.machine",
+                    "last_success_run": "2026-12-26T10:00:00Z",  # 50h ago
+                    "last_run": "2026-12-26T10:00:00Z",
+                    "next_run": "2026-12-30T10:00:00Z",          # 2 days in the future
+                }
+            ],
+        }
+        vm = norm.normalize_vm(item, cyberfit_threshold=500, now=now)
+        self.assertEqual(vm["alerts"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

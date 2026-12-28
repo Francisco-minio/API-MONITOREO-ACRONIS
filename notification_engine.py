@@ -1088,10 +1088,20 @@ def check_own_rules(machines: list, now_iso: str) -> int:
                 if dispatch(event):
                     sent += 1
 
-        # ── 2. Backup atrasado ──────────────────────────────────────────────
+        # ── 2. Backup atrasado (respetando la programación del plan) ─────────
         hours = hours_since(vm.get('last_backup_success'))
+        next_backup_iso = vm.get('next_backup')
+        schedule_in_future = False
+        if next_backup_iso:
+            try:
+                nb_dt = datetime.fromisoformat(next_backup_iso.replace('Z', '+00:00'))
+                if nb_dt > datetime.now(timezone.utc):
+                    schedule_in_future = True
+            except Exception:
+                pass
+
         if hours is not None:
-            if hours >= BACKUP_CRIT_H:
+            if not schedule_in_future and hours >= BACKUP_CRIT_H:
                 existing_warn = db.get_active_notification(vm_id, AlertType.BACKUP_WARN)
                 is_escalated = bool(existing_warn)
                 snd, esc = should_send(vm_id, AlertType.BACKUP_CRIT, 'critical', now_iso)
@@ -1120,7 +1130,7 @@ def check_own_rules(machines: list, now_iso: str) -> int:
                         sent += 1
                 db.resolve_notification(vm_id, AlertType.BACKUP_WARN, now_iso)
 
-            elif hours >= BACKUP_WARN_H:
+            elif not schedule_in_future and hours >= BACKUP_WARN_H:
                 snd, esc = should_send(vm_id, AlertType.BACKUP_WARN, 'warning', now_iso)
                 if snd:
                     up_res = db.upsert_notification(vm_id, vm_name, tenant,

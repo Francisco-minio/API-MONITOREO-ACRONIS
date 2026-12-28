@@ -1238,10 +1238,15 @@
             <div style="padding:14px 24px;background:rgba(17,28,56,0.6);border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                 <div style="flex:1;min-width:200px;position:relative;">
                     <i class="fas fa-search" style="position:absolute;left:12px;top:12px;color:var(--text-dim);font-size:13px;"></i>
-                    <input type="text" id="sel-search-input" class="form-control" placeholder="Buscar equipo o cliente..." style="padding-left:34px;width:100%;" oninput="applySelectionFilters()">
+                    <input type="text" id="sel-search-input" class="form-control" placeholder="Buscar equipo, cliente o plan..." style="padding-left:34px;width:100%;" oninput="applySelectionFilters()">
                 </div>
-                <select id="sel-tenant-filter" class="form-control" style="width:200px;" onchange="applySelectionFilters()">
+                <select id="sel-tenant-filter" class="form-control" style="width:190px;" onchange="applySelectionFilters()">
                     <option value="">Todos los Clientes</option>
+                </select>
+                <select id="sel-plan-filter" class="form-control" style="width:190px;" onchange="applySelectionFilters()">
+                    <option value="">Todos los Planes</option>
+                    <option value="__with_plan__">Con Plan Asignado</option>
+                    <option value="__no_plan__">Sin Plan</option>
                 </select>
                 <select id="sel-status-filter" class="form-control" style="width:150px;" onchange="applySelectionFilters()">
                     <option value="all">Todos los estados</option>
@@ -2160,6 +2165,7 @@
                     selectionInventory = json.data;
                     selectionChanges.clear();
                     populateSelectionTenantDropdown();
+                    populateSelectionPlanDropdown();
                     applySelectionFilters();
                 } else {
                     throw new Error(json.error || 'Error cargando equipos');
@@ -2194,29 +2200,55 @@
             sel.innerHTML = opts;
         }
 
-        function applySelectionFilters() {
+        function _hasSelectionPlan(m) {
+            const p = (m.protection_plan || '').trim();
+            return Boolean(p && !['sin plan', 'no plan', 'none', '-'].includes(p.toLowerCase()));
+        }
+
+        function populateSelectionPlanDropdown() {
+            const sel = document.getElementById('sel-plan-filter');
+            if (!sel) return;
+            const plans = Array.from(new Set(
+                selectionInventory.filter(_hasSelectionPlan).map(m => (m.protection_plan || '').trim())
+            )).sort((a, b) => a.localeCompare(b));
+            let opts = '<option value="">Todos los Planes</option>';
+            opts += '<option value="__with_plan__">Con Plan Asignado</option>';
+            opts += '<option value="__no_plan__">Sin Plan</option>';
+            plans.forEach(p => {
+                opts += `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`;
+            });
+            sel.innerHTML = opts;
+        }
+
+        function matchesSelectionFilter(m) {
             const search = (document.getElementById('sel-search-input')?.value || '').toLowerCase().trim();
             const tenant = document.getElementById('sel-tenant-filter')?.value || '';
+            const plan = document.getElementById('sel-plan-filter')?.value || '';
             const statusFilt = document.getElementById('sel-status-filter')?.value || 'all';
+            const currentTvVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
 
-            const filtered = selectionInventory.filter(m => {
-                const currentTvVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
+            if (search) {
+                const matchesName = (m.name || '').toLowerCase().includes(search);
+                const matchesTenant = (m.tenant_name || '').toLowerCase().includes(search);
+                const matchesPlan = (m.protection_plan || '').toLowerCase().includes(search);
+                if (!matchesName && !matchesTenant && !matchesPlan) return false;
+            }
 
-                if (search) {
-                    const matchesName = (m.name || '').toLowerCase().includes(search);
-                    const matchesTenant = (m.tenant_name || '').toLowerCase().includes(search);
-                    if (!matchesName && !matchesTenant) return false;
-                }
+            if (tenant && m.tenant_name !== tenant) return false;
 
-                if (tenant && m.tenant_name !== tenant) return false;
+            if (plan === '__no_plan__' && _hasSelectionPlan(m)) return false;
+            if (plan === '__with_plan__' && !_hasSelectionPlan(m)) return false;
+            if (plan && plan !== '__no_plan__' && plan !== '__with_plan__' && (m.protection_plan || '').trim() !== plan) return false;
 
-                if (statusFilt === 'tv_only' && !currentTvVis) return false;
-                if (statusFilt === 'tv_excluded' && currentTvVis) return false;
-                if (statusFilt === 'incidents' && !['critical', 'warning'].includes((m.protection_status || '').toLowerCase())) return false;
+            if (statusFilt === 'tv_only' && !currentTvVis) return false;
+            if (statusFilt === 'tv_excluded' && currentTvVis) return false;
+            if (statusFilt === 'incidents' && !['critical', 'warning'].includes((m.protection_status || '').toLowerCase())) return false;
 
-                return true;
-            });
+            return true;
+        }
 
+        function applySelectionFilters() {
+            const filtered = selectionInventory.filter(matchesSelectionFilter);
             renderSelectionList(filtered);
         }
 
@@ -2281,27 +2313,8 @@
         }
 
         function bulkSetFilteredTv(visible) {
-            const search = (document.getElementById('sel-search-input')?.value || '').toLowerCase().trim();
-            const tenant = document.getElementById('sel-tenant-filter')?.value || '';
-            const statusFilt = document.getElementById('sel-status-filter')?.value || 'all';
-
             selectionInventory.forEach(m => {
-                const currentTvVis = selectionChanges.has(m.vm_id) ? selectionChanges.get(m.vm_id) : (m.tv_visible !== 0);
-                let matches = true;
-
-                if (search) {
-                    const matchesName = (m.name || '').toLowerCase().includes(search);
-                    const matchesTenant = (m.tenant_name || '').toLowerCase().includes(search);
-                    if (!matchesName && !matchesTenant) matches = false;
-                }
-
-                if (tenant && m.tenant_name !== tenant) matches = false;
-
-                if (statusFilt === 'tv_only' && !currentTvVis) matches = false;
-                if (statusFilt === 'tv_excluded' && currentTvVis) matches = false;
-                if (statusFilt === 'incidents' && !['critical', 'warning'].includes((m.protection_status || '').toLowerCase())) matches = false;
-
-                if (matches) {
+                if (matchesSelectionFilter(m)) {
                     selectionChanges.set(m.vm_id, visible);
                 }
             });
