@@ -1782,6 +1782,10 @@
                             id="s-warn">0</span></span>
                     <span class="stat-pill pill-crit"> <i class="fas fa-xmark-circle"></i> <span
                             id="s-crit">0</span></span>
+                    <span class="stat-pill" id="pill-running-tasks" onclick="showRunningTasksInfo()" title="Respaldos en ejecución en vivo"
+                        style="display:none;cursor:pointer;background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">
+                        <i class="fas fa-sync fa-spin"></i> <span id="s-running">0</span> en curso
+                    </span>
                 </div>
             </div>
             <div class="filters-bar">
@@ -1796,6 +1800,12 @@
                     <option value="warning">Alertas</option>
                     <option value="critical">Críticos</option>
                 </select>
+                <button class="btn btn-ghost" id="btn-sync-now" onclick="syncMachinesNow()" title="Sincronizar estados con Acronis ahora" style="padding:7px 11px;font-size:12px;">
+                    <i class="fas fa-rotate"></i> Sincronizar
+                </button>
+                <button class="btn btn-ghost" onclick="exportMachinesCsv()" title="Exportar equipos filtrados a CSV" style="padding:7px 11px;font-size:12px;">
+                    <i class="fas fa-file-csv"></i> CSV
+                </button>
                 <div class="view-btns">
                     <button class="view-btn active" id="btn-grid" onclick="setColumns(3)" title="Grid 3 columnas"><i
                             class="fas fa-th"></i></button>
@@ -2449,6 +2459,9 @@
                             style="font-size:11px;color:var(--muted);background:rgba(255,255,255,0.05);padding:6px 10px;border-radius:6px;border:1px solid var(--border);">
                             <i class="fas fa-clock" style="margin-right:4px;"></i> Sin sincronizar
                         </span>
+                        <button class="btn btn-ghost" onclick="exportSecurityCsv()" title="Exportar alertas de seguridad a CSV" style="font-size:12px;">
+                            <i class="fas fa-file-csv"></i> CSV
+                        </button>
                         <button class="btn btn-ghost" onclick="toggleSecurityConfigCard()" style="font-size:12px;">
                             <i class="fas fa-sliders"></i> Opciones de Notificación
                         </button>
@@ -3120,6 +3133,7 @@
                 return (a.name || '').localeCompare(b.name || '');
             });
 
+            window._lastFilteredMachines = filtered;
             renderGrid(filtered);
             updateStats(filtered);
             populateSidebarToggles(allMachines);
@@ -3311,6 +3325,103 @@
             document.getElementById('s-ok').textContent = vms.filter(v => statusClass(v.protection_status) === 'ok').length;
             document.getElementById('s-warn').textContent = vms.filter(v => statusClass(v.protection_status) === 'warning').length;
             document.getElementById('s-crit').textContent = vms.filter(v => statusClass(v.protection_status) === 'critical').length;
+            const running = vms.filter(v => v.running_task);
+            const pill = document.getElementById('pill-running-tasks');
+            const span = document.getElementById('s-running');
+            if (pill && span) {
+                span.textContent = running.length;
+                pill.style.display = running.length > 0 ? 'inline-flex' : 'none';
+            }
+        }
+
+        function showRunningTasksInfo() {
+            const running = (window._lastFilteredMachines || allMachines).filter(v => v.running_task);
+            if (!running.length) {
+                toast('No hay respaldos en ejecución en este momento', 'fa-info-circle', '#38bdf8');
+                return;
+            }
+            const summary = running.slice(0, 5).map(v => `${v.name} (${v.running_task.progress_percent ?? 0}%)`).join(', ');
+            const extra = running.length > 5 ? ` y ${running.length - 5} más` : '';
+            toast(`En curso: ${summary}${extra}`, 'fa-sync fa-spin', '#38bdf8');
+        }
+
+        function _csvEscape(val) {
+            const s = String(val === null || val === undefined ? '' : val).replace(/"/g, '""');
+            return `"${s}"`;
+        }
+
+        function downloadCsv(filename, headers, rows) {
+            const lines = [headers.map(_csvEscape).join(',')];
+            rows.forEach(r => lines.push(r.map(_csvEscape).join(',')));
+            const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportMachinesCsv() {
+            const items = window._lastFilteredMachines || [];
+            if (!items.length) {
+                toast('No hay equipos visibles para exportar', 'fa-triangle-exclamation', '#f59e0b');
+                return;
+            }
+            const headers = ['Equipo', 'Cliente', 'Estado', 'Plan', 'Ultimo Backup Exitoso', 'Ultimo Intento', 'Proximo Backup', 'CyberFit', 'Agente'];
+            const rows = items.map(m => [
+                m.name || '', m.tenant_name || '', m.protection_status || '',
+                m.protection_plan || 'Sin Plan', m.last_backup_success || '',
+                m.last_backup_run || '', m.next_backup || '',
+                m.cyberfit_score ?? 0, m.agent_version || ''
+            ]);
+            downloadCsv(`equipos_acronis_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+            toast(`Exportados ${items.length} equipos a CSV`, 'fa-file-csv', '#10b981');
+        }
+
+        function exportSecurityCsv() {
+            const items = window._lastFilteredSecAlerts || [];
+            if (!items.length) {
+                toast('No hay alertas de seguridad para exportar', 'fa-triangle-exclamation', '#f59e0b');
+                return;
+            }
+            const headers = ['Fecha', 'Equipo', 'Cliente', 'Categoria', 'Tipo', 'Severidad', 'Estado', 'Detalle'];
+            const rows = items.map(a => [
+                a.last_seen || '', a.resource_name || '', a.tenant_name || '',
+                a.category || '', a.type || '', a.severity || '', a.status || '',
+                a.details || a.title || ''
+            ]);
+            downloadCsv(`seguridad_acronis_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+            toast(`Exportadas ${items.length} alertas a CSV`, 'fa-file-csv', '#10b981');
+        }
+
+        async function syncMachinesNow() {
+            const btn = document.getElementById('btn-sync-now');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sincronizando...';
+            }
+            toast('Sincronizando equipos con Acronis Cloud...', 'fa-rotate fa-spin', '#38bdf8');
+            try {
+                const r = await fetch('/api/sync', { method: 'POST' });
+                const j = await r.json();
+                if (j.ok) {
+                    toast(j.message || 'Equipos sincronizados con éxito', 'fa-circle-check', '#10b981');
+                    await loadData();
+                } else {
+                    toast(`Error al sincronizar: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error de red: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+            }
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3892,6 +4003,7 @@
                 return true;
             });
 
+            window._lastFilteredSecAlerts = filtered;
             renderSecurityTable(filtered);
         }
 

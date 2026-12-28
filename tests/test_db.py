@@ -67,6 +67,22 @@ class TestAcronisDB(unittest.TestCase):
     def test_catalog_contains_last_run_failed(self):
         self.assertIn("BACKUP_LAST_RUN_FAILED", catalog.ALERT_TYPE_KEYS)
 
+    def test_prune_old_records(self):
+        with db.get_conn() as conn:
+            conn.execute(
+                "INSERT INTO history (vm_id, vm_name, tenant_name, timestamp, field_changed, old_value, new_value, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("vm-old", "OLD", "T", "2020-01-01T00:00:00+00:00", "status", "ok", "warning", "warning")
+            )
+            conn.execute(
+                "INSERT INTO history (vm_id, vm_name, tenant_name, timestamp, field_changed, old_value, new_value, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("vm-new", "NEW", "T", "2099-01-01T00:00:00+00:00", "status", "ok", "warning", "warning")
+            )
+        res = db.prune_old_records(retention_days=30)
+        self.assertGreaterEqual(res["history"], 1)
+        with db.get_conn() as conn:
+            rem = conn.execute("SELECT COUNT(*) FROM history WHERE vm_id = 'vm-new'").fetchone()[0]
+        self.assertEqual(rem, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

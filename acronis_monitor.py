@@ -906,7 +906,9 @@ class AcronisMonitor:
         db.init_db()
         cycle = 0
         last_heavy_sync = 0.0
+        last_prune_ts = 0.0
         heavy_sync_interval = int(os.getenv('TENANT_SYNC_INTERVAL_SECONDS', 1800))
+        retention_days = int(os.getenv('RETENTION_DAYS', 90))
         print(f"\n{'='*60}")
         print(f"  Acronis Monitor v2  |  Intervalo: {INTERVAL}s | Sync cuotas: {heavy_sync_interval}s")
         print(f"  Filtro activo: {len(SELECTED_VM_IDS)} IDs  |  Umbral CyberFit: {CYBERFIT_THRESHOLD}")
@@ -999,6 +1001,13 @@ class AcronisMonitor:
                 updated_sec = self.fetch_security_alerts()
                 if updated_sec:
                     print(f"[SECURITY] {updated_sec} incidentes de seguridad y amenazas sincronizados")
+
+                # 8b. Limpieza diaria de históricos antiguos en SQLite
+                if now_ts - last_prune_ts >= 86400:
+                    pruned = db.prune_old_records(retention_days)
+                    if sum(pruned.values()) > 0:
+                        print(f"[RETENTION] Purgados >{retention_days}d: {pruned}")
+                    last_prune_ts = now_ts
 
                 # 9. Guardar también el JSON para compatibilidad con frontend legacy
                 all_machines = db.get_all_machines()

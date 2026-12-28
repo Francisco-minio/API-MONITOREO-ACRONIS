@@ -2241,4 +2241,26 @@ def get_tv_data(tenant_id: str = None, only_incidents: bool = False, filter_tv_s
     }
 
 
+def prune_old_records(retention_days: int = 90) -> dict:
+    """
+    Elimina registros históricos antiguos (history, storage_history, notification_deliveries)
+    mayores a retention_days y ejecuta WAL checkpoint para compactar el archivo WAL.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, int(retention_days)))).isoformat()
+    deleted = {'history': 0, 'storage_history': 0, 'notification_deliveries': 0}
+    with get_conn() as conn:
+        deleted['history'] = conn.execute(
+            "DELETE FROM history WHERE timestamp < ?", (cutoff,)
+        ).rowcount
+        deleted['storage_history'] = conn.execute(
+            "DELETE FROM storage_history WHERE timestamp < ?", (cutoff,)
+        ).rowcount
+        deleted['notification_deliveries'] = conn.execute(
+            "DELETE FROM notification_deliveries WHERE sent_at < ?", (cutoff,)
+        ).rowcount
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return deleted
+
+
 

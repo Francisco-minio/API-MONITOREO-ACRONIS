@@ -151,6 +151,39 @@ def api_running_tasks():
     return success({'tasks': tasks, 'count': len(tasks), 'updated_at': updated_at})
 
 
+@app.route('/api/sync', methods=['POST'])
+def api_sync_now():
+    """Sincroniza bajo demanda los estados de máquinas y respaldos en ejecución desde Acronis."""
+    try:
+        import acronis_monitor
+        if not acronis_monitor.CLIENT_ID or not acronis_monitor.CLIENT_SECRET:
+            return error("Credenciales Acronis no configuradas en el servidor", 400)
+
+        poller = acronis_monitor.AcronisMonitor(
+            acronis_monitor.CLIENT_ID,
+            acronis_monitor.CLIENT_SECRET,
+            acronis_monitor.DC_URL
+        )
+        items = poller.fetch_resource_statuses()
+        if acronis_monitor.SELECTED_VM_IDS:
+            items = [i for i in items if i.get('context', {}).get('id') in acronis_monitor.SELECTED_VM_IDS]
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        total_changes = 0
+        for item in items:
+            vm = poller.normalize_vm(item)
+            total_changes += len(db.upsert_machine(vm, now_iso))
+
+        running_tasks = poller.fetch_running_tasks()
+        return success({
+            'machines_synced': len(items),
+            'changes': total_changes,
+            'running_tasks': len(running_tasks)
+        }, message=f"Sincronizados {len(items)} equipos ({len(running_tasks)} respaldo(s) en curso)")
+    except Exception as e:
+        return error(f"Error al sincronizar con Acronis: {str(e)}", 500)
+
+
 @app.route('/api/status')
 def api_status():
     """
