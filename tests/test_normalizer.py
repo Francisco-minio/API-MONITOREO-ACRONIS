@@ -102,6 +102,45 @@ class TestAcronisNormalizer(unittest.TestCase):
         vm = norm.normalize_vm(item, cyberfit_threshold=500, now=now)
         self.assertEqual(vm["alerts"], [])
 
+    def test_resource_type_classification_skips_cyberfit_for_db_and_m365(self):
+        now = datetime(2026, 12, 28, 12, 0, 0, tzinfo=timezone.utc)
+        db_item = {
+            "context": {
+                "id": "db-1",
+                "name": "mssql://sqlexpress/db_bodega",
+                "type": "resource.database",
+                "tenant_id": "t-1",
+                "attributes": [{"kvs": [{"key": "cyberfit_score", "value": 100}]}],
+            },
+            "aggregate": {"status": "idle", "names": ["SQL Plan"]},
+            "policies": [
+                {
+                    "type": "policy.backup.database",
+                    "last_success_run": "2026-12-28T10:00:00Z",
+                    "last_run": "2026-12-28T10:00:00Z",
+                    "next_run": "2026-12-29T10:00:00Z",
+                }
+            ],
+        }
+        vm = norm.normalize_vm(db_item, cyberfit_threshold=500, now=now)
+        self.assertEqual(vm["resource_type"], "database")
+        self.assertEqual(vm["alerts"], [])
+
+        m365_item = {
+            "context": {"id": "o365-1", "name": "user@empresa.cl", "type": "resource.o365_mailbox", "tenant_id": "t-1"},
+            "aggregate": {"status": "idle", "names": ["M365 Plan"]},
+            "policies": [
+                {
+                    "type": "policy.backup.o365",
+                    "last_success_run": "2026-12-28T10:00:00Z",
+                    "last_run": "2026-12-28T10:00:00Z",
+                    "next_run": "2026-12-29T10:00:00Z",
+                }
+            ],
+        }
+        vm2 = norm.normalize_vm(m365_item, cyberfit_threshold=500, now=now)
+        self.assertEqual(vm2["resource_type"], "cloud_app")
+
 
 if __name__ == "__main__":
     unittest.main()

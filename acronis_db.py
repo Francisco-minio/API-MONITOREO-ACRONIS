@@ -47,6 +47,10 @@ def init_db():
                 backup_size_gb      REAL DEFAULT 0,
                 last_antimalware    TEXT,
                 next_antimalware    TEXT,
+                resource_type       TEXT DEFAULT 'machine',
+                agent_online        INTEGER,
+                agent_os            TEXT,
+                agent_last_seen     TEXT,
                 alerts              TEXT DEFAULT '[]',  -- JSON array
                 visible             INTEGER DEFAULT 1,  -- 1 = visible en dashboard
                 pinned              INTEGER DEFAULT 0,  -- 1 = fijada arriba
@@ -268,6 +272,17 @@ def init_db():
             pass
 
         for col, col_type in [
+            ("resource_type", "TEXT DEFAULT 'machine'"),
+            ("agent_online", "INTEGER"),
+            ("agent_os", "TEXT"),
+            ("agent_last_seen", "TEXT"),
+        ]:
+            try:
+                conn.execute(f"ALTER TABLE machines ADD COLUMN {col} {col_type}")
+            except sqlite3.OperationalError:
+                pass
+
+        for col, col_type in [
             ("storage_target", "TEXT DEFAULT 'cloud_acronis'"),
             ("bytes_processed", "INTEGER DEFAULT 0"),
             ("bytes_saved", "INTEGER DEFAULT 0"),
@@ -351,7 +366,7 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                     protection_plan=?, protection_status=?, cyberfit_score=?,
                     last_backup_success=?, last_backup_run=?, next_backup=?,
                     backup_size_gb = CASE WHEN ? > 0 THEN ? ELSE COALESCE(backup_size_gb, 0) END,
-                    last_antimalware=?, next_antimalware=?, alerts=?,
+                    last_antimalware=?, next_antimalware=?, resource_type=?, alerts=?,
                     last_seen=?,
                     last_changed = CASE WHEN ? > 0 THEN ? ELSE last_changed END
                 WHERE vm_id=?
@@ -361,7 +376,8 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                 vm.get('protection_plan'), vm.get('protection_status'), vm.get('cyberfit_score', 0),
                 vm.get('last_backup_success'), vm.get('last_backup_run'), vm.get('next_backup'),
                 vm.get('backup_size_gb', 0), vm.get('backup_size_gb', 0),
-                vm.get('last_antimalware_scan'), vm.get('next_antimalware_scan'), alerts_json,
+                vm.get('last_antimalware_scan'), vm.get('next_antimalware_scan'),
+                vm.get('resource_type', 'machine'), alerts_json,
                 now, len(changes), now, vm['vm_id']
             ))
         else:
@@ -371,9 +387,9 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                     vm_id, name, tenant_id, tenant_name, agent_version,
                     protection_plan, protection_status, cyberfit_score,
                     last_backup_success, last_backup_run, next_backup, backup_size_gb,
-                    last_antimalware, next_antimalware, alerts,
+                    last_antimalware, next_antimalware, resource_type, alerts,
                     first_seen, last_seen, last_changed
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (
                 vm['vm_id'], vm.get('name'), vm.get('tenant_id'),
                 vm.get('tenant_name'), vm.get('agent_version'),
@@ -381,7 +397,7 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
                 vm.get('cyberfit_score', 0), vm.get('last_backup_success'),
                 vm.get('last_backup_run'), vm.get('next_backup'), vm.get('backup_size_gb', 0),
                 vm.get('last_antimalware_scan'), vm.get('next_antimalware_scan'),
-                alerts_json, now, now, now
+                vm.get('resource_type', 'machine'), alerts_json, now, now, now
             ))
             changes.append({
                 'vm_id':        vm['vm_id'],

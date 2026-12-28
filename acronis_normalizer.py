@@ -53,6 +53,19 @@ def classify_activity_result(state: str, result_code: str = '') -> Optional[str]
     return None
 
 
+def classify_resource_type(raw_type: Optional[str], name: Optional[str] = None) -> str:
+    """Normaliza context.type de Acronis a: vm | machine | database | cloud_app."""
+    rt = (raw_type or '').lower()
+    nm = (name or '').lower()
+    if 'database' in rt or 'mssql' in rt or '://' in nm:
+        return 'database'
+    if any(k in rt for k in ('o365', 'm365', 'exchange', 'sharepoint', 'onedrive', 'google_workspace')):
+        return 'cloud_app'
+    if 'virtual_machine' in rt or '.vm' in rt:
+        return 'vm'
+    return 'machine'
+
+
 def normalize_vm(item: dict, cyberfit_threshold: int = 500, now: Optional[datetime] = None) -> dict:
     """Normaliza un recurso de resource_statuses v4 y evalúa sus alertas base."""
     context = item.get('context', {})
@@ -131,11 +144,14 @@ def normalize_vm(item: dict, cyberfit_threshold: int = 500, now: Optional[dateti
         except (ValueError, TypeError):
             backup_size_gb = 0.0
 
+    resource_type = classify_resource_type(context.get('type'), context.get('name'))
+
     vm = {
         "vm_id": context.get('id'),
         "name": context.get('name'),
         "tenant_id": context.get('tenant_id'),
         "tenant_name": context.get('tenant_name') or f"Cliente {context.get('tenant_id')}",
+        "resource_type": resource_type,
         "agent_version": agent_version,
         "protection_plan": plan_name,
         "protection_status": aggregate.get('status', 'unknown'),
@@ -176,13 +192,14 @@ def normalize_vm(item: dict, cyberfit_threshold: int = 500, now: Optional[dateti
     elif plan_name in ('Sin Plan', 'No plan', None, ''):
         alerts.append("WARNING: Equipo sin plan de protección asignado")
 
-    score = vm['cyberfit_score']
-    if isinstance(score, (int, float)) and score > 0 and score < cyberfit_threshold:
-        alerts.append(f"WARNING: CyberFit Score bajo ({score}/{cyberfit_threshold})")
+    if resource_type not in ('database', 'cloud_app'):
+        score = vm['cyberfit_score']
+        if isinstance(score, (int, float)) and score > 0 and score < cyberfit_threshold:
+            alerts.append(f"WARNING: CyberFit Score bajo ({score}/{cyberfit_threshold})")
 
-    next_scan = parse_iso(vm['next_antimalware_scan'])
-    if next_scan and ref_now > next_scan:
-        alerts.append("WARNING: Escaneo antimalware vencido")
+        next_scan = parse_iso(vm['next_antimalware_scan'])
+        if next_scan and ref_now > next_scan:
+            alerts.append("WARNING: Escaneo antimalware vencido")
 
     vm['alerts'] = alerts
     return vm

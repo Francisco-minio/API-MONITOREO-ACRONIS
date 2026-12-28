@@ -3370,12 +3370,14 @@
                 toast('No hay equipos visibles para exportar', 'fa-triangle-exclamation', '#f59e0b');
                 return;
             }
-            const headers = ['Equipo', 'Cliente', 'Estado', 'Plan', 'Ultimo Backup Exitoso', 'Ultimo Intento', 'Proximo Backup', 'CyberFit', 'Agente'];
+            const headers = ['Equipo', 'Tipo', 'Cliente', 'Estado', 'Plan', 'Ultimo Backup Exitoso', 'Ultimo Intento', 'Proximo Backup', 'CyberFit', 'Agente', 'Agente Online', 'SO'];
             const rows = items.map(m => [
-                m.name || '', m.tenant_name || '', m.protection_status || '',
+                m.name || '', m.resource_type || 'machine', m.tenant_name || '', m.protection_status || '',
                 m.protection_plan || 'Sin Plan', m.last_backup_success || '',
                 m.last_backup_run || '', m.next_backup || '',
-                m.cyberfit_score ?? 0, m.agent_version || ''
+                m.cyberfit_score ?? 0, m.agent_version || '',
+                m.agent_online === 1 ? 'Online' : (m.agent_online === 0 ? 'Offline' : 'N/A'),
+                m.agent_os || ''
             ]);
             downloadCsv(`equipos_acronis_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
             toast(`Exportados ${items.length} equipos a CSV`, 'fa-file-csv', '#10b981');
@@ -3452,10 +3454,22 @@
                 card.dataset.vmId = vm.vm_id;
                 card.onclick = () => openHistoryModal(vm);
 
+                const rType = (vm.resource_type || 'machine').toLowerCase();
+                const rTypeLabel = rType === 'database' ? 'DB' : (rType === 'cloud_app' ? 'M365' : (rType === 'vm' ? 'VM' : 'Equipo'));
+                const rTypeColor = rType === 'database' ? '#a855f7' : (rType === 'cloud_app' ? '#38bdf8' : '#94a3b8');
+                const agOnlineHtml = vm.agent_online === 1
+                    ? '<span style="color:#10b981;font-size:10px;font-weight:700;" title="Agente conectado">● Online</span>'
+                    : (vm.agent_online === 0
+                        ? '<span style="color:#ef4444;font-size:10px;font-weight:700;" title="Agente desconectado">● Offline</span>'
+                        : '');
+
                 card.innerHTML = `
             <div class="card-header">
                 <div style="min-width:0;flex:1;">
-                    <div class="card-name" title="${vm.name}">${vm.name || 'Sin nombre'}</div>
+                    <div class="card-name" title="${vm.name}">
+                        ${vm.name || 'Sin nombre'}
+                        <span style="font-size:9px;padding:1px 6px;border-radius:4px;border:1px solid ${rTypeColor}50;color:${rTypeColor};margin-left:5px;vertical-align:middle;font-weight:700;">${rTypeLabel}</span>
+                    </div>
                     <div class="card-tenant" title="${vm.tenant_name}">${vm.tenant_name || ''}</div>
                 </div>
                 <span class="badge badge-${sc}">${vm.protection_status || 'unknown'}</span>
@@ -3492,8 +3506,11 @@
                     </div>
                 </div>
                 <div class="metric-block">
-                    <div class="metric-label">Versión Agente</div>
-                    <div class="metric-value" style="font-size:11px;">${vm.agent_version || 'N/A'}</div>
+                    <div class="metric-label" style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>Agente</span>
+                        ${agOnlineHtml}
+                    </div>
+                    <div class="metric-value" style="font-size:11px;" title="${escapeHtml(vm.agent_os || '')}">${vm.agent_version || 'N/A'}${vm.agent_os ? ` · ${escapeHtml(vm.agent_os)}` : ''}</div>
                 </div>
             </div>
             <div class="card-footer" style="display:flex;justify-content:space-between;align-items:center;">

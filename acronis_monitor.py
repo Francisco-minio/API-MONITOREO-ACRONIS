@@ -372,29 +372,36 @@ class AcronisMonitor:
                     params = {'limit': 100}
                     if cursor:
                         params['after'] = cursor
-                    r = requests.get(f"{self.dc_url}/api/agent_manager/v2/agents", headers=headers, params=params, timeout=45)
-                    if r.status_code == 401:
-                        self.get_token()
-                        headers = {'Authorization': f'Bearer {self.token}'}
-                        r = requests.get(f"{self.dc_url}/api/agent_manager/v2/agents", headers=headers, params=params, timeout=45)
-                    if r.status_code != 200:
+                    resp = self._api_request('GET', '/api/agent_manager/v2/agents', params=params, timeout=45)
+                    if resp.status_code != 200:
                         break
-                    data = r.json()
+                    data = resp.json()
                     agents = data.get('items', [])
                     if not agents:
                         break
                     for ag in agents:
                         h = ag.get('hostname')
+                        if not h:
+                            continue
                         ver_obj = ag.get('installer_version', {}).get('current', {}) or ag.get('core_version', {}).get('current', {})
                         rel = ver_obj.get('release_id')
                         build = ver_obj.get('build')
-                        if rel and h:
-                            ver_str = f"v{rel} ({build})" if build else f"v{rel}"
-                            cur = conn.execute(
-                                "UPDATE machines SET agent_version = ? WHERE name = ? OR name LIKE ?",
-                                (ver_str, h, f"{h}%")
-                            )
-                            updated += cur.rowcount
+                        ver_str = (f"v{rel} ({build})" if build else f"v{rel}") if rel else None
+                        online_val = 1 if ag.get('online') is True else (0 if ag.get('online') is False else None)
+                        plat = ag.get('platform') or {}
+                        os_name = plat.get('family') or plat.get('name') or (ag.get('os') or {}).get('name')
+                        last_seen_ag = ag.get('last_connected_at') or ag.get('updated_at')
+
+                        cur = conn.execute(
+                            """UPDATE machines SET
+                                agent_version = COALESCE(?, agent_version),
+                                agent_online = ?,
+                                agent_os = COALESCE(?, agent_os),
+                                agent_last_seen = COALESCE(?, agent_last_seen)
+                               WHERE name = ? OR name LIKE ?""",
+                            (ver_str, online_val, os_name, last_seen_ag, h, f"{h}%")
+                        )
+                        updated += cur.rowcount
                     cursor = data.get('paging', {}).get('cursors', {}).get('after')
                     if not cursor:
                         break
