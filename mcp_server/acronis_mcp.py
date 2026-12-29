@@ -122,14 +122,17 @@ def filter_machines(
     return out
 
 
-# ── Registro de Tools y Resources MCP (FastMCP) ─────────────────────────────
+# ── Registro de Tools y Resources MCP (MCPServer v2 / FastMCP v1) ─────────
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer as _MCPServer
 except ImportError:
-    FastMCP = None  # Permite importar utilidades puras en entornos sin `mcp`
+    try:
+        from mcp.server.fastmcp import FastMCP as _MCPServer
+    except ImportError:
+        _MCPServer = None  # Permite importar utilidades puras en entornos sin `mcp`
 
-if FastMCP is not None:
-    mcp = FastMCP("acronis-monitor")
+if _MCPServer is not None:
+    mcp = _MCPServer("acronis-monitor")
 
     @mcp.resource("acronis://summary")
     def resource_summary() -> str:
@@ -232,6 +235,6 @@ if FastMCP is not None:
 
 
 if __name__ == "__main__":
-    if FastMCP is None:
+    if _MCPServer is None:
         raise SystemExit("Instala la dependencia MCP primero: pip install -r mcp_server/requirements.txt")
     mcp.run()
