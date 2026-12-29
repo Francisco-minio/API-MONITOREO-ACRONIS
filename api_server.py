@@ -128,18 +128,22 @@ def health():
 # ────────────────────────── API: Estado actual ─────────────────────────────
 
 def _attach_running_tasks(machines: list) -> list:
-    """Adjunta 'running_task' a cada máquina si tiene un respaldo activo en Task Manager."""
+    """Adjunta 'running_task' y 'native_alerts' activas a cada máquina."""
     tasks = db.get_config('running_tasks', []) or []
-    if not tasks:
-        return machines
     by_id = {str(t.get('vm_id') or '').lower(): t for t in tasks if t.get('vm_id')}
     by_name = {str(t.get('vm_name') or '').lower(): t for t in tasks if t.get('vm_name')}
+
+    alerts_by_id, alerts_by_name = db.get_active_backup_alerts_by_resource()
+
     for m in machines:
         vid = str(m.get('vm_id') or '').lower()
         vname = str(m.get('name') or '').lower()
         rt = by_id.get(vid) or by_name.get(vname)
         if rt:
             m['running_task'] = rt
+        na = alerts_by_id.get(vid) or alerts_by_name.get(vname) or []
+        if na:
+            m['native_alerts'] = na[:5]
     return machines
 
 

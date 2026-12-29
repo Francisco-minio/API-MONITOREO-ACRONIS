@@ -3426,6 +3426,29 @@
             }
         }
 
+        async function clearAcronisMachineAlert(alertId) {
+            try {
+                const r = await fetch(`/api/security/alerts/${encodeURIComponent(alertId)}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sync_acronis: true })
+                });
+                const j = await r.json();
+                if (j.ok) {
+                    toast(
+                        j.data?.acronis_synced ? 'Alerta cerrada en Acronis ✅' : 'Alerta cerrada localmente',
+                        'fa-shield-check',
+                        '#10b981'
+                    );
+                    await loadData();
+                } else {
+                    toast(`Error: ${j.error}`, 'fa-circle-xmark', '#ef4444');
+                }
+            } catch (e) {
+                toast(`Error de red: ${e.message}`, 'fa-circle-xmark', '#ef4444');
+            }
+        }
+
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // Grid render
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3443,10 +3466,24 @@
                 const pct = Math.min(100, Math.round(score / 8.5));
                 const scoreColor = score >= CYBERFIT_THR ? 'var(--ok)' : (score > 300 ? 'var(--warn)' : 'var(--crit)');
 
-                const alertsHtml = (vm.alerts || []).length > 0
-                    ? `<div class="alerts-list">${(vm.alerts).map(a =>
+                const nativeAlertsHtml = (vm.native_alerts || []).map(na => {
+                    const dtStr = na.last_seen ? fmtShort(na.last_seen) : '';
+                    const isCrit = (na.severity || '').toLowerCase() === 'critical';
+                    const col = isCrit ? '#ef4444' : '#f59e0b';
+                    return `<div class="alert-item" style="justify-content:space-between;gap:6px;border-color:${col}40;color:${col};">
+                        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(na.details || na.title || '')}">
+                            <i class="fas fa-circle-info"></i> ${escapeHtml(na.details || na.title || na.type)}${dtStr ? ` (${dtStr})` : ''}
+                        </span>
+                        <button type="button" onclick="event.stopPropagation(); clearAcronisMachineAlert('${escapeHtml(na.alert_id)}');"
+                            title="Cerrar alerta también en Acronis"
+                            style="background:none;border:none;color:${col};cursor:pointer;font-size:12px;font-weight:700;padding:0 3px;flex-shrink:0;">×</button>
+                    </div>`;
+                }).join('');
+
+                const alertsHtml = ((vm.alerts || []).length > 0 || nativeAlertsHtml)
+                    ? `<div class="alerts-list">${(vm.alerts || []).map(a =>
                         `<div class="alert-item"><i class="fas fa-triangle-exclamation"></i>${a}</div>`
-                    ).join('')}</div>`
+                    ).join('')}${nativeAlertsHtml}</div>`
                     : '';
 
                 const card = document.createElement('div');

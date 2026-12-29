@@ -1705,6 +1705,8 @@ def get_security_alerts(status: str = None, category: str = None, severity: str 
         if category and category != 'all':
             q += " AND category = ?"
             params.append(category)
+        else:
+            q += " AND category != 'backup'"
 
         if severity and severity != 'all':
             q += " AND severity = ?"
@@ -1736,13 +1738,49 @@ def get_security_alerts(status: str = None, category: str = None, severity: str 
         return result
 
 
+def get_active_backup_alerts_by_resource() -> tuple:
+    """
+    Devuelve (by_id, by_name) con alertas nativas activas de categoría 'backup' o 'system'
+    para enriquecer las tarjetas de equipos con el motivo exacto devuelto por Acronis.
+    """
+    by_id = {}
+    by_name = {}
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT alert_id, type, category, severity, resource_id, resource_name,
+                   title, details, first_seen, last_seen
+            FROM security_alerts
+            WHERE status IN ('active', 'acknowledged')
+              AND category IN ('backup', 'system')
+            ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END, last_seen DESC
+        """).fetchall()
+        for r in rows:
+            item = {
+                'alert_id': r['alert_id'],
+                'type': r['type'],
+                'category': r['category'],
+                'severity': r['severity'],
+                'title': r['title'],
+                'details': r['details'],
+                'first_seen': r['first_seen'],
+                'last_seen': r['last_seen'],
+            }
+            rid = str(r['resource_id'] or '').strip().lower()
+            rname = str(r['resource_name'] or '').strip().lower()
+            if rid and rid != 'n/a':
+                by_id.setdefault(rid, []).append(item)
+            if rname and rname != 'n/a':
+                by_name.setdefault(rname, []).append(item)
+    return by_id, by_name
+
+
 def get_security_summary() -> dict:
     """Calcula KPIs agregados para el panel de seguridad."""
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT category, severity, status, COUNT(*) as cnt
             FROM security_alerts
-            WHERE status != 'resolved'
+            WHERE status != 'resolved' AND category != 'backup'
             GROUP BY category, severity, status
         """).fetchall()
 

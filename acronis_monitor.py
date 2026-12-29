@@ -736,10 +736,29 @@ class AcronisMonitor:
                 desc = details_obj.get('description') or 'El servicio de protección no está funcionando en este endpoint'
                 title = f"{rname} - Servicio de Protección Detenido"
 
+            elif any(b in atype_lower for b in ('backup', 'activity')) or acronis_category == 'backup':
+                category = 'backup'
+                plan_name = details_obj.get('planName') or ''
+                err_obj = details_obj.get('errorMessage')
+                err_txt = ''
+                if isinstance(err_obj, dict):
+                    kb = err_obj.get('kbLink') or {}
+                    ctx_msg = err_obj.get('context') if isinstance(err_obj.get('context'), str) else ''
+                    err_txt = (
+                        err_obj.get('reason')
+                        or err_obj.get('message')
+                        or ctx_msg
+                        or kb.get('serCode')
+                        or ''
+                    )
+                elif isinstance(err_obj, str):
+                    err_txt = err_obj
+                if not err_txt:
+                    err_txt = details_obj.get('description') or details_obj.get('reason') or atype
+                title = f"{rname} - {atype}"
+                desc = f"[{plan_name}] {err_txt}" if plan_name else err_txt
+
             else:
-                # Omitir alertas de backups que ya están en el módulo de respaldos
-                if any(b in atype_lower for b in ('backup', 'activity')):
-                    continue
                 category = 'other'
                 desc = details_obj.get('description') or details_obj.get('reason') or atype
                 title = f"{rname} - {atype}"

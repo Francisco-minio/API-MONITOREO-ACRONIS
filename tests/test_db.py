@@ -83,6 +83,29 @@ class TestAcronisDB(unittest.TestCase):
             rem = conn.execute("SELECT COUNT(*) FROM history WHERE vm_id = 'vm-new'").fetchone()[0]
         self.assertEqual(rem, 1)
 
+    def test_backup_alerts_separated_from_security_and_mapped_by_resource(self):
+        db.upsert_security_alert({
+            "alert_id": "bkp-err-1",
+            "type": "BackupFailed",
+            "category": "backup",
+            "severity": "critical",
+            "tenant_id": "t-1",
+            "tenant_name": "Cliente 1",
+            "resource_id": "vm-qmp-1",
+            "resource_name": "INTE-VM-SQLPLANTA-1",
+            "title": "INTE-VM-SQLPLANTA-1 - BackupFailed",
+            "details": "[VM Backups] Timeout comando QMP",
+            "status": "active",
+            "last_seen": "2026-12-29T10:00:00Z",
+        })
+        sec_alerts = db.get_security_alerts(status="active")
+        self.assertFalse(any(a["alert_id"] == "bkp-err-1" for a in sec_alerts))
+
+        by_id, by_name = db.get_active_backup_alerts_by_resource()
+        self.assertIn("vm-qmp-1", by_id)
+        self.assertIn("inte-vm-sqlplanta-1", by_name)
+        self.assertEqual(by_id["vm-qmp-1"][0]["details"], "[VM Backups] Timeout comando QMP")
+
 
 if __name__ == "__main__":
     unittest.main()
