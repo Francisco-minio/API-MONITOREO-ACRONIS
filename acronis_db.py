@@ -324,12 +324,21 @@ def upsert_machine(vm: dict, now: str) -> List[dict]:
         ).fetchone()
 
         if existing:
-            # Detectar qué campos cambiaron
+            # Detectar qué campos cambiaron (evitar ping-pong de agent_version Unknown/build)
             existing_alerts = existing['alerts'] or '[]'
+            incoming_ver = vm.get('agent_version')
+            existing_ver = existing['agent_version']
+            if incoming_ver in (None, '', 'Unknown', 'Desconocido') and existing_ver:
+                effective_ver = existing_ver
+            elif existing_ver and '(' in str(existing_ver) and incoming_ver and '(' not in str(incoming_ver):
+                effective_ver = existing_ver
+            else:
+                effective_ver = incoming_ver
+
             vm_data_flat = {
                 'protection_status': vm.get('protection_status'),
                 'cyberfit_score':    vm.get('cyberfit_score', 0),
-                'agent_version':     vm.get('agent_version'),
+                'agent_version':     effective_ver,
                 'protection_plan':   vm.get('protection_plan'),
                 'last_backup_success': vm.get('last_backup_success'),
                 'last_backup_run':     vm.get('last_backup_run'),

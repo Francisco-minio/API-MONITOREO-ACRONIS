@@ -1435,7 +1435,7 @@ class AcronisAlertsClient:
         """Obtiene alertas activas de la API de Acronis."""
         self.ensure_token()
         headers = {'Authorization': f'Bearer {self.token}'}
-        params  = {'limit': 100}
+        params  = {'limit': 100, 'order': 'desc(createdAt)'}
         if severity:
             params['severity'] = severity
 

@@ -594,22 +594,17 @@ class AcronisMonitor:
         y sincroniza el módulo de Seguridad & Amenazas (Ransomware, Malware, CyberFit, Amenazas Web/URL, etc.).
         """
         now_iso = datetime.now(timezone.utc).isoformat()
-        headers = self.get_headers()
-        params = {'limit': 100}
+        params = {'limit': 100, 'order': 'desc(createdAt)'}
         all_alerts = []
         cursor = None
-        max_pages = 30  # Hasta 3000 alertas para no saturar memoria
+        max_pages = 30  # Hasta 3000 alertas más recientes
 
         page_count = 0
         while page_count < max_pages:
             if cursor:
                 params['after'] = cursor
             try:
-                r = requests.get(f"{self.dc_url}/api/alert_manager/v1/alerts", headers=headers, params=params, timeout=30)
-                if r.status_code == 401:
-                    self.get_token()
-                    headers = self.get_headers()
-                    r = requests.get(f"{self.dc_url}/api/alert_manager/v1/alerts", headers=headers, params=params, timeout=30)
+                r = self._api_request('GET', '/api/alert_manager/v1/alerts', params=params, timeout=30)
                 if r.status_code == 404:
                     print("  [SECURITY ALERTS] Endpoint no disponible o no soportado en este tenant.")
                     break
