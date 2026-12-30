@@ -750,6 +750,7 @@ class AcronisMonitor:
                     err_txt = err_obj
                 if not err_txt:
                     err_txt = details_obj.get('description') or details_obj.get('reason') or atype
+                err_txt = normalizer.format_acronis_error_code(err_txt)
                 title = f"{rname} - {atype}"
                 desc = f"[{plan_name}] {err_txt}" if plan_name else err_txt
 

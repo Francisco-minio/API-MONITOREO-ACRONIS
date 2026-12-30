@@ -115,6 +115,7 @@ def filter_machines(
             "agent_version": m.get("agent_version"),
             "agent_online": m.get("agent_online"),
             "running_task": m.get("running_task"),
+            "native_alerts": m.get("native_alerts", []),
             "alerts": m.get("alerts", []),
         })
         if len(out) >= max(1, int(limit)):

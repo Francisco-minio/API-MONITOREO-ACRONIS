@@ -141,6 +141,10 @@ class TestAcronisNormalizer(unittest.TestCase):
         vm2 = norm.normalize_vm(m365_item, cyberfit_threshold=500, now=now)
         self.assertEqual(vm2["resource_type"], "cloud_app")
 
+    def test_format_acronis_error_code(self):
+        self.assertIn("Proxmox", norm.format_acronis_error_code("ProxmoxQmpCommandTimeout"))
+        self.assertEqual(norm.format_acronis_error_code("Custom message"), "Custom message")
+
 
 if __name__ == "__main__":
     unittest.main()

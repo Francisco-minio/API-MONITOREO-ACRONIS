@@ -10,6 +10,26 @@ Funciones puras de normalización y mapeo de estados para respuestas de la API d
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
+ACRONIS_ERROR_LABELS = {
+    'ProxmoxQmpCommandTimeout': 'Timeout de instantánea QMP/VSS en Proxmox (revisar QEMU Guest Agent)',
+    'ActivityFinishedWithWarnings': 'Actividad completada con advertencias',
+    'BackupStatusUnknown': 'Estado de respaldo desconocido',
+    'AgentOffline': 'Agente desconectado',
+    'MachineOffline': 'Equipo desconectado',
+    'NotEnoughSpace': 'Espacio insuficiente en el destino de respaldo',
+    'QuotaExceeded': 'Cuota de almacenamiento excedida',
+    'NetworkError': 'Error de red hacia el destino de respaldo',
+    'ConnectionTimeout': 'Tiempo de espera agotado en la conexión',
+}
+
+
+def format_acronis_error_code(code_or_msg: Optional[str]) -> str:
+    """Traduce códigos técnicos frecuentes de Acronis a mensajes legibles."""
+    raw = (code_or_msg or '').strip()
+    if not raw:
+        return ''
+    return ACRONIS_ERROR_LABELS.get(raw, raw)
+
 
 def parse_iso(iso_str: Optional[str]) -> Optional[datetime]:
     """Parsea fechas ISO con nanosegundos (tolerante a variaciones)."""

@@ -634,6 +634,11 @@ def msg_cyberfit(vm: dict) -> str:
 
 def msg_status(vm: dict) -> str:
     icon = "🔴" if vm.get('protection_status') == 'critical' else "🟡"
+    native_alerts = vm.get('native_alerts') or []
+    detail_lines = ""
+    if native_alerts:
+        items_str = "\n".join(f"• {na.get('details') or na.get('title') or na.get('type')}" for na in native_alerts[:2])
+        detail_lines = f"📌 Detalle Acronis:\n{items_str}\n"
     return (
         f"{icon} <b>ESTADO DE PROTECCIÓN: {vm.get('protection_status','').upper()}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -643,6 +648,7 @@ def msg_status(vm: dict) -> str:
         f"🔒 Estado: <b>{vm.get('protection_status','').upper()}</b>\n"
         f"📋 Plan: {vm.get('protection_plan','N/A')}\n"
         f"📅 Último backup: {fmt_ts(vm.get('last_backup_success'))}\n"
+        f"{detail_lines}"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🕐 {now_chile().strftime('%d/%m/%Y %H:%M')}"
     )
@@ -876,12 +882,18 @@ def msg_email_status(vm: dict) -> Tuple[str, str]:
     is_crit     = st == 'CRITICAL'
     badge_color = "#ef4444" if is_crit else "#f59e0b"
     subj        = f"{'🔴' if is_crit else '🟡'} [{st}] Estado de Protección – {vm['name']}"
+    native_alerts = vm.get('native_alerts') or []
+    detail_row = ""
+    if native_alerts:
+        joined = "<br>".join(str(na.get('details') or na.get('title') or na.get('type')) for na in native_alerts[:2])
+        detail_row = _email_row("Detalle Acronis", joined, True)
     rows        = (
         _email_row("Equipo / VM", vm['name'], True) +
         _email_row("Cliente / Tenant", vm.get('tenant_name', 'N/A')) +
         _email_row("Estado Protección", f"<span style='color:{badge_color};font-weight:bold;'>{st}</span>") +
         _email_row("Plan de Protección", vm.get('protection_plan', 'N/A')) +
-        _email_row("Último Backup", fmt_ts(vm.get('last_backup_success')))
+        _email_row("Último Backup", fmt_ts(vm.get('last_backup_success'))) +
+        detail_row
     )
     return subj, render_email_html(f"Estado de Protección {st}", st, badge_color, rows)
 
@@ -1026,10 +1038,15 @@ def check_own_rules(machines: list, now_iso: str) -> int:
     Envía notificaciones multicanal (Telegram, Email) según configuración y filtros de destino.
     """
     sent = 0
+    alerts_by_id, alerts_by_name = db.get_active_backup_alerts_by_resource()
 
     for vm in machines:
         vm_id   = vm.get('vm_id')
         vm_name = vm.get('name', vm_id)
+        if vm_id and not vm.get('native_alerts'):
+            na = alerts_by_id.get(str(vm_id).lower()) or alerts_by_name.get(str(vm_name).lower()) or []
+            if na:
+                vm['native_alerts'] = na[:3]
         tenant  = vm.get('tenant_name', '')
         tid     = vm.get('tenant_id', '')
         notify  = bool(vm.get('notify_telegram')) # Preferencia de notificación
