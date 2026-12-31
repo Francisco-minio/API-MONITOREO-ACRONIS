@@ -51,6 +51,11 @@ def init_db():
                 agent_online        INTEGER,
                 agent_os            TEXT,
                 agent_last_seen     TEXT,
+                recovery_points_count INTEGER DEFAULT 0,
+                oldest_recovery_point TEXT,
+                latest_recovery_point TEXT,
+                archive_size_bytes  INTEGER DEFAULT 0,
+                patch_status        TEXT,
                 alerts              TEXT DEFAULT '[]',  -- JSON array
                 visible             INTEGER DEFAULT 1,  -- 1 = visible en dashboard
                 pinned              INTEGER DEFAULT 0,  -- 1 = fijada arriba
@@ -172,6 +177,9 @@ def init_db():
                 m365_bytes          INTEGER DEFAULT 0,
                 quota_bytes         INTEGER,
                 usage_percent       REAL DEFAULT 0.0,
+                tenant_status       TEXT DEFAULT 'active',
+                licenses_used       INTEGER DEFAULT 0,
+                licenses_json       TEXT DEFAULT '{}',
                 updated_at          TEXT NOT NULL
             );
 
@@ -276,9 +284,24 @@ def init_db():
             ("agent_online", "INTEGER"),
             ("agent_os", "TEXT"),
             ("agent_last_seen", "TEXT"),
+            ("recovery_points_count", "INTEGER DEFAULT 0"),
+            ("oldest_recovery_point", "TEXT"),
+            ("latest_recovery_point", "TEXT"),
+            ("archive_size_bytes", "INTEGER DEFAULT 0"),
+            ("patch_status", "TEXT"),
         ]:
             try:
                 conn.execute(f"ALTER TABLE machines ADD COLUMN {col} {col_type}")
+            except sqlite3.OperationalError:
+                pass
+
+        for col, col_type in [
+            ("tenant_status", "TEXT DEFAULT 'active'"),
+            ("licenses_used", "INTEGER DEFAULT 0"),
+            ("licenses_json", "TEXT DEFAULT '{}'"),
+        ]:
+            try:
+                conn.execute(f"ALTER TABLE tenant_storage ADD COLUMN {col} {col_type}")
             except sqlite3.OperationalError:
                 pass
 
@@ -1556,15 +1579,16 @@ def set_report_config(data: dict) -> dict:
 # ────────────────── Almacenamiento & Cuotas por Tenant ──────────────────────
 
 def upsert_tenant_storage(record: dict) -> bool:
-    """Inserta o actualiza el registro de almacenamiento y cuota de un tenant/cliente."""
+    """Inserta o actualiza el registro de almacenamiento, cuota y licencias de un tenant/cliente."""
     now_iso = datetime.now(timezone.utc).isoformat()
+    lic_json = json.dumps(record.get('licenses_json') or {}, ensure_ascii=False) if not isinstance(record.get('licenses_json'), str) else record.get('licenses_json')
     with get_conn() as conn:
         conn.execute("""
             INSERT INTO tenant_storage (
                 tenant_id, tenant_name, kind, total_bytes, local_bytes, cloud_bytes,
                 vm_bytes, server_bytes, workstation_bytes, m365_bytes,
-                quota_bytes, usage_percent, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                quota_bytes, usage_percent, tenant_status, licenses_used, licenses_json, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(tenant_id) DO UPDATE SET
                 tenant_name = excluded.tenant_name,
                 kind = excluded.kind,
@@ -1577,6 +1601,9 @@ def upsert_tenant_storage(record: dict) -> bool:
                 m365_bytes = excluded.m365_bytes,
                 quota_bytes = excluded.quota_bytes,
                 usage_percent = excluded.usage_percent,
+                tenant_status = excluded.tenant_status,
+                licenses_used = excluded.licenses_used,
+                licenses_json = excluded.licenses_json,
                 updated_at = excluded.updated_at
         """, (
             record.get('tenant_id'),
@@ -1591,9 +1618,68 @@ def upsert_tenant_storage(record: dict) -> bool:
             int(record.get('m365_bytes') or 0),
             int(record.get('quota_bytes')) if record.get('quota_bytes') is not None else None,
             float(record.get('usage_percent') or 0.0),
+            record.get('tenant_status', 'active'),
+            int(record.get('licenses_used') or 0),
+            lic_json,
             record.get('updated_at') or now_iso
         ))
         return True
+
+
+def update_machine_vault_metrics(entries: list) -> int:
+    """Actualiza puntos de recuperación y tamaño de archivo en vault por máquina."""
+    if not entries:
+        return 0
+    updated = 0
+    with get_conn() as conn:
+        for e in entries:
+            rid = str(e.get('resource_id') or '').strip().lower()
+            rname = str(e.get('resource_name') or '').strip()
+            cnt = int(e.get('recovery_points_count') or 0)
+            sz = int(e.get('archive_size_bytes') or 0)
+            oldest = e.get('oldest_recovery_point')
+            latest = e.get('latest_recovery_point')
+            if rid:
+                cur = conn.execute("""
+                    UPDATE machines SET
+                        recovery_points_count = ?,
+                        archive_size_bytes = ?,
+                        oldest_recovery_point = COALESCE(?, oldest_recovery_point),
+                        latest_recovery_point = COALESCE(?, latest_recovery_point)
+                    WHERE LOWER(vm_id) = ?
+                """, (cnt, sz, oldest, latest, rid))
+                if cur.rowcount > 0:
+                    updated += cur.rowcount
+                    continue
+            if rname:
+                cur = conn.execute("""
+                    UPDATE machines SET
+                        recovery_points_count = ?,
+                        archive_size_bytes = ?,
+                        oldest_recovery_point = COALESCE(?, oldest_recovery_point),
+                        latest_recovery_point = COALESCE(?, latest_recovery_point)
+                    WHERE LOWER(name) = LOWER(?)
+                """, (cnt, sz, oldest, latest, rname))
+                updated += cur.rowcount
+    return updated
+
+
+def update_machine_patch_status(entries: list) -> int:
+    """Actualiza estado de parches/vulnerabilidades por máquina."""
+    if not entries:
+        return 0
+    updated = 0
+    with get_conn() as conn:
+        for e in entries:
+            rid = str(e.get('resource_id') or '').strip().lower()
+            pstat = e.get('patch_status')
+            if rid and pstat:
+                cur = conn.execute(
+                    "UPDATE machines SET patch_status = ? WHERE LOWER(vm_id) = ?",
+                    (pstat, rid)
+                )
+                updated += cur.rowcount
+    return updated
 
 
 def get_all_tenant_storages() -> list[dict]:

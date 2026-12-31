@@ -106,6 +106,35 @@ class TestAcronisDB(unittest.TestCase):
         self.assertIn("inte-vm-sqlplanta-1", by_name)
         self.assertEqual(by_id["vm-qmp-1"][0]["details"], "[VM Backups] Timeout comando QMP")
 
+    def test_vault_metrics_and_tenant_licenses(self):
+        db.upsert_machine({
+            "vm_id": "vm-vault-1", "name": "SRV-VAULT", "tenant_id": "t-v", "tenant_name": "V",
+            "agent_version": "v26", "protection_plan": "Plan", "protection_status": "idle",
+            "cyberfit_score": 700, "alerts": []
+        }, "2026-12-31T10:00:00Z")
+        updated = db.update_machine_vault_metrics([{
+            "resource_id": "vm-vault-1",
+            "resource_name": "SRV-VAULT",
+            "recovery_points_count": 14,
+            "archive_size_bytes": 1073741824,
+            "oldest_recovery_point": "2026-12-01T00:00:00Z",
+            "latest_recovery_point": "2026-12-31T00:00:00Z",
+        }])
+        self.assertEqual(updated, 1)
+        m = [x for x in db.get_all_machines() if x["vm_id"] == "vm-vault-1"][0]
+        self.assertEqual(m["recovery_points_count"], 14)
+
+        db.upsert_tenant_storage({
+            "tenant_id": "t-lic-1",
+            "tenant_name": "Cliente Lic",
+            "tenant_status": "active",
+            "licenses_used": 5,
+            "licenses_json": {"vms": 3, "servers": 2},
+        })
+        ts = [t for t in db.get_all_tenant_storages() if t["tenant_id"] == "t-lic-1"][0]
+        self.assertEqual(ts["licenses_used"], 5)
+        self.assertEqual(ts["tenant_status"], "active")
+
 
 if __name__ == "__main__":
     unittest.main()

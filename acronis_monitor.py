@@ -525,15 +525,19 @@ class AcronisMonitor:
                 tid = t.get('id')
                 tname = t.get('name')
                 kind = t.get('kind', 'customer')
+                t_enabled = t.get('enabled', True)
+                t_pricing = (t.get('pricing_mode') or '').lower()
+                tenant_status = 'disabled' if not t_enabled else ('trial' if 'trial' in t_pricing else 'active')
 
-                # 1. Usages
-                r_u = requests.get(f"{self.dc_url}/api/2/tenants/{tid}/usages", headers=headers, timeout=20)
+                # 1. Usages (Almacenamiento + Licencias)
+                r_u = self._api_request('GET', f"/api/2/tenants/{tid}/usages", timeout=20)
                 tot = 0
                 loc = 0
                 vm = 0
                 srv = 0
                 ws = 0
                 m365 = 0
+                licenses_map = {}
 
                 if r_u.status_code == 200:
                     for u in r_u.json().get('items', []):
@@ -551,9 +555,11 @@ class AcronisMonitor:
                             ws = val
                         elif name in ('onedrive_storage', 'o365_teams_storage'):
                             m365 += val
+                        elif name in ('vms', 'servers', 'workstations', 'o365_mailboxes', 'o365_onedrive', 'o365_sharepoint', 'hosting_servers') and val > 0:
+                            licenses_map[name] = int(val)
 
                 # 2. Offering items para cuota
-                r_off = requests.get(f"{self.dc_url}/api/2/tenants/{tid}/offering_items", headers=headers, timeout=20)
+                r_off = self._api_request('GET', f"/api/2/tenants/{tid}/offering_items", timeout=20)
                 quota = None
                 if r_off.status_code == 200:
                     for it in r_off.json().get('items', []):
@@ -578,6 +584,9 @@ class AcronisMonitor:
                     'm365_bytes': m365,
                     'quota_bytes': quota,
                     'usage_percent': pct,
+                    'tenant_status': tenant_status,
+                    'licenses_used': sum(licenses_map.values()),
+                    'licenses_json': licenses_map,
                     'updated_at': now_iso
                 }
                 if db.upsert_tenant_storage(record):
@@ -587,6 +596,93 @@ class AcronisMonitor:
             print(f"  [TENANT STORAGE ERROR] {e}")
 
         return updated
+
+    def fetch_vault_archives(self) -> int:
+        """Consulta Vault Manager API (/archives) para obtener puntos de recuperación reales por máquina."""
+        agg = {}
+        cursor = None
+        try:
+            for _ in range(20):
+                params = {'limit': 100}
+                if cursor:
+                    params['after'] = cursor
+                resp = self._api_request('GET', '/api/vault_manager/v1/archives', params=params, timeout=30)
+                if resp.status_code in (404, 403):
+                    break
+                if resp.status_code != 200:
+                    break
+                data = resp.json()
+                items = data.get('items', [])
+                if not items:
+                    break
+                for ar in items:
+                    res = ar.get('resource') or {}
+                    rid = str(res.get('id') or ar.get('resource_id') or '').strip().lower()
+                    rname = str(res.get('name') or ar.get('resource_name') or ar.get('name') or '').strip()
+                    key = rid or rname.lower()
+                    if not key:
+                        continue
+                    pts = int(ar.get('backups_count') or ar.get('recovery_points_count') or ar.get('items_count') or 0)
+                    sz = int(ar.get('size') or ar.get('total_size') or ar.get('size_bytes') or 0)
+                    oldest = ar.get('oldest_backup_at') or ar.get('created_at')
+                    latest = ar.get('newest_backup_at') or ar.get('last_backup_at') or ar.get('updated_at')
+
+                    cur = agg.setdefault(key, {
+                        'resource_id': rid,
+                        'resource_name': rname,
+                        'recovery_points_count': 0,
+                        'archive_size_bytes': 0,
+                        'oldest_recovery_point': oldest,
+                        'latest_recovery_point': latest,
+                    })
+                    cur['recovery_points_count'] += pts
+                    cur['archive_size_bytes'] += sz
+                    if oldest and (not cur['oldest_recovery_point'] or oldest < cur['oldest_recovery_point']):
+                        cur['oldest_recovery_point'] = oldest
+                    if latest and (not cur['latest_recovery_point'] or latest > cur['latest_recovery_point']):
+                        cur['latest_recovery_point'] = latest
+
+                cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                if not cursor:
+                    break
+
+            return db.update_machine_vault_metrics(list(agg.values()))
+        except Exception as e:
+            print(f"  [VAULT ARCHIVES ERROR] {e}")
+            return 0
+
+    def fetch_policy_statuses(self) -> int:
+        """Consulta Policy Management v4 (/policy_statuses) para extraer estado de parches por recurso."""
+        updates = []
+        cursor = None
+        try:
+            for _ in range(15):
+                params = {'limit': 100}
+                if cursor:
+                    params['after'] = cursor
+                resp = self._api_request('GET', '/api/policy_management/v4/policy_statuses', params=params, timeout=30)
+                if resp.status_code != 200:
+                    break
+                data = resp.json()
+                items = data.get('items', [])
+                if not items:
+                    break
+                for st in items:
+                    ptype = str(st.get('type') or st.get('policy_type') or '').lower()
+                    if 'patch' not in ptype:
+                        continue
+                    ctx = st.get('context') or {}
+                    rid = str(ctx.get('id') or st.get('resource_id') or '').strip().lower()
+                    pstat = st.get('state') or st.get('status') or (st.get('aggregate') or {}).get('status')
+                    if rid and pstat:
+                        updates.append({'resource_id': rid, 'patch_status': str(pstat).lower()})
+                cursor = data.get('paging', {}).get('cursors', {}).get('after')
+                if not cursor:
+                    break
+            return db.update_machine_patch_status(updates)
+        except Exception as e:
+            print(f"  [POLICY STATUSES ERROR] {e}")
+            return 0
 
     def fetch_security_alerts(self) -> int:
         """
@@ -1017,6 +1113,14 @@ class AcronisMonitor:
                     updated_policies = self.fetch_policy_targets()
                     if updated_policies:
                         print(f"[POLICIES] {updated_policies} planes mapeados desde Policy Management v4")
+
+                    updated_archives = self.fetch_vault_archives()
+                    if updated_archives:
+                        print(f"[VAULTS] {updated_archives} equipos con puntos de recuperación actualizados")
+
+                    updated_patches = self.fetch_policy_statuses()
+                    if updated_patches:
+                        print(f"[PATCHES] {updated_patches} estados de parches actualizados")
                     last_heavy_sync = now_ts
 
                 # 8. Sincronizar alertas de seguridad y amenazas (Ransomware, Antimalware, CyberFit)
